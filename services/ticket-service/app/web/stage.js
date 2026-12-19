@@ -1,6 +1,6 @@
 /* Ticketon concert hall. Coordinates in metres, with the audience facing -Z. */
 function createStage(canvas,busy,choose,mode,width){
-  const T=THREE
+  const T=THREE,vip=mode==='private',flying=vip||mode==='flight'
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(48,1,.08,95)
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -154,11 +154,11 @@ function createStage(canvas,busy,choose,mode,width){
   const back=cushion(.83,.78,.14,.14),pad=cushion(.8,.69,.1,.1)
   const seats=[],targets=[],floor=matte(0x171329)
   const colors=[matte(0x6553d1),matte(0x25243d),matte(0xc6fb49),matte(0xb6aaff)]
-  if(vehicle)colors[0].color.setHex(mode==='flight'?0x297eea:0x16bca1)
+  if(vehicle)colors[0].color.setHex(vip?0xe7c087:flying?0x902457:0x16bca1)
   colors[2].emissive.setHex(0x6d9308)
   const piping=[neon(0xb2a2ff),neon(0x4a4867),neon(0xeaff90),neon(0xffffff)]
-  for(let row=1;row<=6;row++){
-    const z=vehicle?(row-3.5)*1.85:(row-1)*1.42+.42,h=vehicle?0:(row-1)*.32
+  for(let row=1;row<=(vip?4:6);row++){
+    const z=vip?(row-2.5)*2.7:vehicle?(row-3.5)*1.85:(row-1)*1.42+.42,h=vehicle?0:(row-1)*.32
     if(!vehicle)box(20,h+.12,1.42,floor,0,h/2-.06,z)
     if(!vehicle)for(const side of [-1,1]){
       box(.78,.022,.036,edge,side*3.72,h+.015,z-.65)
@@ -168,6 +168,7 @@ function createStage(canvas,busy,choose,mode,width){
       const x=vehicle?(n-(width+1)/2)*1.1+(n<=width/2?-.47:.47):(n-6.5)*1.08+(n<4?-.95:n>9?.95:0)
       const id=row+'-'+n
       const group=new T.Group()
+      if(vip)group.scale.set(1.36,1.04,1.28)
       group.position.set(x,h,z)
       scene.add(group)
       const shell=mesh(back,colors[0],0,.91,.34,group)
@@ -180,7 +181,7 @@ function createStage(canvas,busy,choose,mode,width){
       if(vehicle){
         box(.65,.19,.28,matte(0xe7eefe),0,1.34,.403,group)
         box(.64,.37,.042,ink,0,.89,.49,group)
-        box(.56,.29,.048,neon(mode==='flight'?0x3268b9:0x377c80),0,.895,.50,group)
+        box(.56,.29,.048,neon(vip?0x977544:flying?0x72153d:0x377c80),0,.895,.50,group)
       }
       const hit=box(1,1.39,1.17,ink,0,.7,0,group)
       hit.visible=false
@@ -228,8 +229,13 @@ function createStage(canvas,busy,choose,mode,width){
   camera.position.copy(destination)
   let intro=vehicle&&!reduced&&camera.aspect>.92
   function approach(){
-    camera.position.set(-15,mode==='rail'?4:9,-21)
-    focus.set(0,0,-4)
+    if(flying){
+      camera.position.set(-27,9,-42)
+      focus.set(0,0,0)
+    }else{
+      camera.position.set(-15,4,-21)
+      focus.set(0,0,-4)
+    }
   }
   if(intro)approach()
   else if(!reduced){camera.position.x-=2;camera.position.y+=3.8;camera.position.z+=2}
@@ -240,15 +246,23 @@ function createStage(canvas,busy,choose,mode,width){
     ray.setFromCamera(pointer,camera)
     return ray.intersectObjects(targets,false)[0]?.object.userData.id||''
   }
-  let anchor, yaw=0,pitch=0
+  let anchor, yaw=0,pitch=0, orbit=false,angleX=0,angleY=0
   canvas.onpointerdown=e=>{
-    if(!preview)return
+    if(!preview&&!orbit)return
     canvas.setPointerCapture(e.pointerId)
-    anchor=[e.clientX,e.clientY,yaw,pitch]
+    anchor=[e.clientX,e.clientY,orbit?angleX:yaw,orbit?angleY:pitch]
     canvas.style.cursor='grabbing'
   }
   canvas.onlostpointercapture=()=>{anchor=null;canvas.style.cursor=preview?'grab':'default'}
   canvas.onpointermove=e=>{
+    if(orbit){
+      if(anchor){
+        angleX=anchor[2]+(e.clientX-anchor[0])*.006
+        angleY=T.MathUtils.clamp(anchor[3]+(e.clientY-anchor[1])*.004,-.25,1.25)
+        dirty=true
+      }
+      return
+    }
     if(preview){
       if(anchor){
         yaw=T.MathUtils.clamp(anchor[2]+(e.clientX-anchor[0])*.003,-1.25,1.25)
@@ -266,7 +280,7 @@ function createStage(canvas,busy,choose,mode,width){
   }
   canvas.onpointerleave=()=>{hover='';repaint();dirty=true}
   canvas.onclick=e=>{
-    if(preview)return
+    if(preview||orbit)return
     const id=pick(e)
     if(id&&!busy.has(id))choose(id)
   }
@@ -277,11 +291,26 @@ function createStage(canvas,busy,choose,mode,width){
     if(paused||document.hidden||(!dirty&&reduced)||now-last<30)return
     const dt=Math.min(.065,(now-last)/1000)
     last=now
-    if(intro && (preview||now-started>3300))intro=false
-    const k=reduced?1:1-Math.exp(-dt*(intro?Math.max(0,Math.min(3,(now-started-520)*.0019)):4.2))
+    const hold=flying?4700:820
+    if(intro && (preview||now-started>hold+2900))intro=false
+    const k=reduced?1:1-Math.exp(-dt*(intro?Math.max(0,Math.min(3,(now-started-hold)*.0019)):4.2))
+    if(intro&&flying&&now-started<hold){
+      const p=(now-started)/hold
+      const angle=.64+p*.57
+      if(vip)camera.position.set(-34*Math.sin(angle),14-3*p,-34*Math.cos(angle))
+      else camera.position.set(50*Math.sin(angle),24-10*p,-50*Math.cos(angle))
+      focus.set(0,vip?2.4:.75,0)
+      camera.position.multiplyScalar(Math.max(1,1.42/camera.aspect))
+    }
     camera.position.lerp(destination,k)
     focus.lerp(target,k)
     camera.fov+=(fov-camera.fov)*k
+    if(orbit){
+      const radius=(vip?37:56)*Math.max(1,1.48/camera.aspect)
+      camera.position.set(radius*Math.cos(angleY)*Math.sin(angleX),radius*Math.sin(angleY),-radius*Math.cos(angleY)*Math.cos(angleX))
+      focus.set(0,vip?2.2:.95,0)
+      camera.fov=44
+    }
     camera.lookAt(focus)
     if(preview){
       camera.rotateY(yaw)
@@ -294,17 +323,24 @@ function createStage(canvas,busy,choose,mode,width){
       b.scale.y=dir.length()
       b.quaternion.setFromUnitVectors(V(0,-1,0),dir.normalize())
     }
-    vehicle?.animate(t,camera)
+    vehicle?.animate(t,camera,Boolean(orbit||(flying&&intro&&now-started<hold+520)))
     renderer.render(scene,camera)
     dirty=false
   }
   frame(Math.max(32,performance.now()))
-  return {replay(){
+  return {orbit(){
+    orbit=true
+    intro=false
+    angleX=vip?-.79:.85
+    angleY=vip?.36:.52
+    canvas.style.cursor='grab'
+    dirty=true
+  },replay(){
     if(!vehicle||reduced)return
     intro=true
     started=performance.now()
     approach()
-    if(camera.aspect<.92)camera.position.multiplyScalar(1.4)
+    if(camera.aspect<.92)camera.position.multiplyScalar(flying?1.7:1.4)
   },dispose(){
     window.removeEventListener('resize',resize)
     const resources=new Set()
@@ -317,6 +353,8 @@ function createStage(canvas,busy,choose,mode,width){
     renderer.dispose()
     renderer.forceContextLoss()
   },set(id,pov,map){
+    orbit=false
+    if(id||pov||map)intro=false
     selected=id;preview=pov;paused=map
     yaw=0;pitch=0
     canvas.title=''

@@ -51,6 +51,18 @@ event = dict(
 
 events = {
     10: event,
+    13: dict(
+        id=13,
+        title="Душанбе → Дубай",
+        city="Душанбе",
+        venue_name="Частный рейс · Бизнес-джет",
+        date_time="2027-08-16T16:30:00+05:00",
+        price="12500.00",
+        currency="TJS",
+        seat_layout="private-8",
+        blocked_seats=["2-2"],
+        available_tickets=7,
+    ),
     11: dict(
         id=11,
         title="Душанбе → Дубай",

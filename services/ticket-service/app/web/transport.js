@@ -1,8 +1,8 @@
 // Exploded cabin view with a roof that closes as the camera enters.
 function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
-  const plane=mode==='flight', w=plane?3.98:2.91
+  const vip=mode==='private',plane=mode==='flight'||vip, w=vip?2.12:plane?3.98:2.91
   const white=matte(0xe0edf7), steel=matte(0x738eaf), rubber=matte(0x121b31)
-  const accent=matte(plane?0x205ae8:0x008971), glass=matte(0x172541)
+  const accent=matte(vip?0xd7ab65:plane?0x741837:0x008971), glass=matte(0x172541)
   const lights=neon(plane?0xbdefff:0xffecbf)
   const sky=plane?0x7199d8:0xffd3ab
   scene.background=new T.Color(sky)
@@ -13,34 +13,10 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
   }
   const sun=new T.DirectionalLight(plane?0xffedd8:0xffdeb9,2.05)
   sun.position.set(-4,12,-6);scene.add(sun)
-  const globe=new T.SphereGeometry(1,32,18)
-  // One-sided nose, with a windscreen following its curvature.
-  function nose(height,length){
-    const shell=mesh(new T.SphereGeometry(1,56,36,Math.PI,Math.PI),white,0,.08,-6)
-    shell.scale.set(w,height,length)
-    const cockpit=mesh(new T.SphereGeometry(1,48,12,Math.PI*1.23,Math.PI*.54,.65,.43),glass,0,.08,-6)
-    cockpit.scale.set(w+.035,height+.035,length+.04)
-    for(const a of [1.34,1.5,1.66]){
-      const bar=mesh(new T.SphereGeometry(1,4,12,Math.PI*a-.016,.032,.64,.45),white,0,.08,-6)
-      bar.scale.set(w+.055,height+.055,length+.06)
-    }
-  }
-  function ellipsoid(x,y,z,a,b,c,mat){
-    const obj=mesh(globe,mat,x,y,z)
-    obj.scale.set(a,b,c)
-    return obj
-  }
   function cylinder(r,len,mat,x,y,z){
     const m=mesh(new T.CylinderGeometry(r,r,len,36),mat,x,y,z)
     m.rotation.x=Math.PI/2
     return m
-  }
-  function fin(points,mat,y){
-    const profile=new T.Shape()
-    points.forEach(([x,z],i)=>i?profile.lineTo(x,-z):profile.moveTo(x,-z))
-    profile.closePath()
-    const wing=mesh(new T.ExtrudeGeometry(profile,{depth:.11,bevelSize:.055,bevelThickness:.06,bevelSegments:2}),mat,0,y,0)
-    wing.rotation.x=-Math.PI/2
   }
   const roof=new T.Group()
   scene.add(roof)
@@ -52,10 +28,10 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
     const wall=side<0?nearWall:scene
     box(.17,1.1,12,white,w*side,.43,0)
     box(.2,.17,12,accent,w*side,.54,0)
-    box(.18,.34,12,white,w*side,2.37,0,wall)
+    if(!plane)box(.18,.34,12,white,w*side,2.37,0,wall)
     box(.075,.04,12,lights,side*.52,.023,0)
-    for(let i=0;i<=6;i++){
-      box(.18,1.26,plane?1.24:.26,white,w*side,1.59,2*i-6,wall)
+    if(!plane)for(let i=0;i<=6;i++){
+      box(.18,1.26,.26,white,w*side,1.59,2*i-6,wall)
     }
     box(.25,.06,12,lights,(w-.06)*side,2.22,0,wall)
     box(.26,.1,12,accent,(w-.05)*side,2.54,0,wall)
@@ -64,49 +40,16 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
   }
   box(w*2,.25,12,white,0,3.2,0,roof)
   for(const dir of [-1,1]){
-    box(w*2,.34,.35,accent,0,2.67,dir*6)
-    box(w*2,2.75,.12,white,0,1.29,dir*6)
+    box(vip?3.25:plane?5.32:w*2,.34,.35,accent,0,2.67,dir*6)
+    box(vip?3.25:plane?5.35:w*2,2.75,.12,white,0,1.29,dir*6)
     box(1.46,2.36,.16,steel,0,1.18,dir*5.93)
     box(1.22,2.22,.19,white,0,1.11,dir*5.9)
     box(.74,.45,.11,glass,0,1.55,dir*5.82)
   }
   const moving=[]
-  let train
+  let train,jet
   if(plane){
-    // Tapered fuselage sections, swept wings, turbofan nacelles and tail.
-    const half=mesh(new T.CylinderGeometry(w,w,12,60,1,true,Math.PI/2,Math.PI),white,0,.1,0)
-    half.rotation.x=-Math.PI/2
-    nose(3.05,6)
-    const tail=mesh(new T.CylinderGeometry(.69,w,9,50),white,0,.16,10.45)
-    tail.rotation.x=Math.PI/2
-    const rudder=mesh(new T.ConeGeometry(2.65,5.9,4),accent,0,3.2,12)
-    rudder.scale.x=.14;rudder.rotation.x=.4
-    for(const side of [-1,1]){
-      fin([[2*side,-2],[15*side,4.35],[15*side,5.68],[2*side,3.8]],white,-1.25)
-      fin([[13*side,3.39],[15*side,4.35],[15*side,5.68],[13*side,5.42]],accent,-1.06)
-      fin([[side,10],[6*side,13.7],[6*side,14.5],[side,13.25]],accent,.55)
-      box(.44,1.6,2.8,steel,side*7.62,-1.8,.2)
-      cylinder(1.18,3.9,accent,side*7.62,-2.47,-.21)
-      cylinder(1.2,.23,white,side*7.62,-2.47,-2.18)
-      cylinder(1.02,.04,rubber,side*7.62,-2.47,-2.31)
-      cylinder(.26,.16,steel,side*7.62,-2.47,-2.39)
-      ellipsoid(side*15,-1,5,.11,.11,.14,neon(side<0?0xff4444:0x65ffa6))
-    }
-    const fluff=matte(0xddefff)
-    for(let i=0;i<36;i++){
-      const cloud=ellipsoid((i%2?1:-1)*(25+i%12),-5+Math.sin(i)*2,i*17%90-45,6,2,5,fluff)
-      moving.push(cloud)
-    }
-    for(let i=0;i<24;i++){
-      const group=new T.Group()
-      group.position.set(Math.sin(i*47)*34,-14-(i%4)*2,(i*31)%90-45)
-      for(let j=0;j<7;j++){
-        const cloud=mesh(globe,fluff,j*2,Math.sin(j*5+i)*1.5,Math.cos(j*3)*3,group)
-        cloud.scale.set(4,2+Math.sin(i+j),4)
-      }
-      scene.add(group)
-      moving.push(group)
-    }
+    jet=buildJet({T,scene,mesh,matte,neon,box,white,rubber,glass,steel,cylinder,nearWall,vip})
   }else{
     train=buildExpress({T,scene,mesh,matte,neon,box,white,accent,rubber,glass,steel,roof,moving})
     const meadow=new T.PlaneGeometry(145,164,112,140)
@@ -169,8 +112,8 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
       if(inside){
         position.set(seat.x,1.61,seat.z-.03)
         const dir=Math.sign(seat.x)
-        const side=Math.abs(seat.x)>w-1.2
-        target.set(seat.x+(side?dir*2:-dir*.9),side?1.2:1.45,side?seat.z+((seat.z/.925)-seat.z)*2.5:seat.z-3.5)
+        const side=vip||Math.abs(seat.x)>w-1.2
+        target.set(seat.x+(side?dir*2:-dir*.9),side?1.34:1.45,side?seat.z+.05:seat.z-3.5)
         return portrait?94:80
       }
       if(portrait){
@@ -180,17 +123,18 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
         return 54
       }
       if(plane){
-        position.set(-13,19,3)
-        target.set(0,0,.18)
+        position.set(vip?-10:-14,vip?19:22,-4)
+        target.set(0,0,-1.2)
       }else{
         position.set(-16,20,-5)
         target.set(0,0,-2.25)
       }
       return aspect<1.25?52:43
     },
-    animate(t,cam){
+    animate(t,cam,outside){
       roof.visible=inside&&cam.position.y<3.02
       nearWall.visible=inside||portrait||cam.position.y<8
+      jet?.update(t,cam,inside,outside)
       train?.update(cam,inside)
       for(let i=0;i<moving.length;i++){
         const obj=moving[i]

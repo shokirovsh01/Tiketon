@@ -5,10 +5,11 @@ function seatText(code){
 }
 
 function openHall(event){
-  const flight=event.seat_layout==='flight-36',rail=event.seat_layout==='rail-24'
-  const width=flight?6:rail?4:12
+  const vip=event.seat_layout==='private-8'
+  const flight=vip||event.seat_layout==='flight-36',rail=event.seat_layout==='rail-24'
+  const width=vip?2:flight?6:rail?4:12, rows=vip?4:6
   const vehicle=flight||rail
-  const mode=flight?'flight':rail?'rail':'jazz'
+  const mode=vip?'private':flight?'flight':rail?'rail':'jazz'
   document.body.dataset.kind=mode
   document.body.classList.add('booking')
   document.title=event.title+' — Ticketon'
@@ -33,7 +34,7 @@ function openHall(event){
     const links=document.createElement('div')
     links.className='journeys'
     let changing=false
-    for(const [id,name] of [[10,'Концерт'],[11,'Самолёт'],[12,'Поезд']]){
+    for(const [id,name] of [[10,'Концерт'],[11,'Самолёт'],[13,'Бизнес-джет'],[12,'Поезд']]){
       const link=document.createElement('a')
       link.href='?'+(demo?'demo=1&':'')+'event_id='+id
       link.textContent=name
@@ -74,7 +75,7 @@ function openHall(event){
     $('#space').textContent=flight?'3D-салон':'3D-вагон'
     $('#room').setAttribute('aria-label',flight?'Салон самолёта':'Вагон поезда')
     $('.proscenium').textContent=flight?'НОС САМОЛЁТА':'ПО ХОДУ ДВИЖЕНИЯ'
-    $('.tray small').textContent=flight?'ЭКОНОМ':'ВАГОН 04'
+    $('.tray small').textContent=vip?'ЧАСТНЫЙ РЕЙС':flight?'ЭКОНОМ':'ВАГОН 04'
   }
   const price=Number(event.price).toLocaleString('ru-RU')+' '+event.currency
   const date=new Date(event.date_time).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Dushanbe'})
@@ -86,7 +87,7 @@ function openHall(event){
   if(demo)read().filter(t=>t.event_id===event.id&&t.status==='confirmed').forEach(t=>busy.add(t.seat))
   let selected='',scene,preview=false,map=false
   const buttons=new Map()
-  for(let r=1;r<=6;r++){
+  for(let r=1;r<=rows;r++){
     const row=document.createElement('div')
     row.innerHTML='<span>'+r+'</span>'
     for(let n=1;n<=width;n++){
@@ -106,6 +107,7 @@ function openHall(event){
     update()
   }
   function update(){
+    $('#outside')?.classList.remove('on')
     $('#chart').hidden=!map
     $('#room').hidden=map
     $('#plan').classList.toggle('on',map)
@@ -117,7 +119,7 @@ function openHall(event){
     $('#view').textContent=preview?'К выбору мест':'Вид с места'
     $('#buy').disabled=!selected||!event.available_tickets
     $('#chair').textContent=seatText(selected)||'Выберите место'
-    $('#hint').textContent=(!event.available_tickets||busy.size>=6*width)?'Мест нет':preview?'Потяните, чтобы осмотреться':map||selected?'':'Нажмите на кресло для выбора места'
+    $('#hint').textContent=(!event.available_tickets||busy.size>=rows*width)?'Мест нет':preview?'Потяните, чтобы осмотреться':map||selected?'':'Нажмите на кресло для выбора места'
     for(const [seat,btn] of buttons){
       btn.disabled=busy.has(seat)||!event.available_tickets
       btn.setAttribute('aria-pressed',String(selected===seat))
@@ -159,6 +161,20 @@ function openHall(event){
     })
   }
   try{scene=createStage($('#room'),busy,choose,mode,width)}catch(err){console.warn(err);map=true}
+  if(flight&&scene){
+    const inspect=document.createElement('button')
+    inspect.id='outside'
+    inspect.textContent='Снаружи'
+    inspect.onclick=()=>{
+      map=preview=false
+      update()
+      scene.orbit()
+      inspect.classList.add('on')
+      $('#space').classList.remove('on')
+      $('#hint').textContent='Потяните, чтобы повернуть самолёт'
+    }
+    $('.views').prepend(inspect)
+  }
   if(vehicle&&scene&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
     const fly=document.createElement('button')
     fly.id='replay'

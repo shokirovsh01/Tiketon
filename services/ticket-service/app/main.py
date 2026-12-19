@@ -20,7 +20,12 @@ from .clients import client, inventory, request, send_confirmation
 from .db import Ticket, get_db, settings
 
 app = FastAPI(title="Ticketon · Ticket Service")
-LAYOUTS = {"jazz-72": 12, "flight-36": 6, "rail-24": 4}
+LAYOUTS = {
+    "jazz-72": (6, 12),
+    "flight-36": (6, 6),
+    "rail-24": (6, 4),
+    "private-8": (4, 2),
+}
 app.mount(
     "/wallet",
     StaticFiles(directory=Path(__file__).parent / "web", html=True),
@@ -218,11 +223,13 @@ async def purchase(
             raise ValueError
     except (KeyError, ValueError, InvalidOperation):
         raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
-    width = LAYOUTS.get(event.get("seat_layout"), 0)
-    if bool(width) != bool(body.seat) or (
-        body.seat and int(body.seat.split("-")[1]) > width
-    ):
+    rows, width = LAYOUTS.get(event.get("seat_layout"), (0, 0))
+    if bool(width) != bool(body.seat):
         raise HTTPException(422, "INVALID_SEAT")
+    if body.seat:
+        row, number = map(int, body.seat.split("-"))
+        if row > rows or number > width:
+            raise HTTPException(422, "INVALID_SEAT")
     if body.seat and body.seat in event.get("blocked_seats", []):
         raise HTTPException(409, "SEAT_TAKEN")
     if event["available_tickets"] <= 0:

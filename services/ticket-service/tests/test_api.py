@@ -30,6 +30,16 @@ async def api():
     def mock(req):
         calls.append(req)
         path = req.url.path
+        if path == "/events/13":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 13,
+                    "seat_layout": "private-8",
+                    "price": "12500.00",
+                    "available_tickets": 7,
+                },
+            )
         if path in ("/events/11", "/events/12"):
             eid = int(path.split("/")[-1])
             return httpx.Response(
@@ -229,3 +239,16 @@ async def test_transport_layouts(api):
     await local.delete("/tickets/" + str(tickets[0]["id"]))
     assert (await local.get("/ui/event/11")).json()["blocked_seats"] == ["2-4"]
     assert (await local.get("/ui/event/12")).json()["blocked_seats"] == []
+
+
+async def test_private_jet(api):
+    local, _ = api
+    for seat in ["5-1", "4-3", None]:
+        assert (
+            await local.post("/tickets", json={"event_id": 13, "seat": seat})
+        ).status_code == 422
+    result = await local.post("/tickets", json={"event_id": 13, "seat": "4-2"})
+    assert result.status_code == 201 and result.json()["price"] == "12500.00"
+    assert (
+        await local.delete("/tickets/" + str(result.json()["id"]))
+    ).status_code == 200
