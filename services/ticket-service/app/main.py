@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, PositiveInt
+from pydantic import BaseModel, Field, PositiveInt
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +20,7 @@ from .clients import client, inventory, request, send_confirmation
 from .db import Ticket, get_db, settings
 
 app = FastAPI(title="Ticketon · Ticket Service")
+LAYOUTS = {"jazz-72": 12, "flight-36": 6, "rail-24": 4}
 app.mount(
     "/wallet",
     StaticFiles(directory=Path(__file__).parent / "web", html=True),
@@ -30,6 +31,8 @@ messages = {
     "INVALID_REQUEST": "Проверьте параметры запроса",
     "TICKET_NOT_FOUND": "Билет не найден",
     "EVENT_SOLD_OUT": "Свободных мест нет",
+    "SEAT_TAKEN": "Это место уже занято. Выберите другое.",
+    "INVALID_SEAT": "Проверьте выбранное место.",
     "KEY_CONFLICT": "Ключ уже использован для другой покупки",
     "INVENTORY_PENDING": "Проверяем изменение мест. Не оформляйте новый билет до уточнения статуса.",
     "SERVICE_UNAVAILABLE": "Сервис временно недоступен",
@@ -96,9 +99,11 @@ async def health(db: AsyncSession = Depends(get_db)):
 
 class Purchase(BaseModel):
     event_id: PositiveInt
+    seat: str | None = Field(None, pattern=r"^[1-6]-([1-9]|1[0-2])$")
 
 
 class Receipt(BaseModel):
+    seat: str | None = None
     id: int
     user_id: int
     event_id: int
@@ -122,9 +127,13 @@ async def find_ticket(db, uid, ticket_id):
     return ticket
 
 
-async def replay(db, key, uid, event_id):
+async def replay(db, key, uid, event_id, seat):
     existing = await db.scalar(select(Ticket).where(Ticket.idempotency_key == key))
-    if existing and (existing.user_id != uid or existing.event_id != event_id):
+    if existing and (
+        existing.user_id != uid
+        or existing.event_id != event_id
+        or existing.seat != seat
+    ):
         raise HTTPException(409, "KEY_CONFLICT")
     if existing and existing.status not in ("confirmed", "cancelled"):
         raise HTTPException(409, "INVENTORY_PENDING")
@@ -154,11 +163,26 @@ async def change_inventory(db, http, token, ticket, delta):
 
 @app.get("/ui/event/{id}", include_in_schema=False)
 async def event_info(
-    id: PositiveInt, auth=Depends(identity), http: httpx.AsyncClient = Depends(client)
+    id: PositiveInt,
+    auth=Depends(identity),
+    http: httpx.AsyncClient = Depends(client),
+    db: AsyncSession = Depends(get_db),
 ):
-    return await request(
+    event = await request(
         http, "GET", f"{settings.event_service_url}/events/{id}", auth[1]
     )
+    if event.get("seat_layout") in LAYOUTS:
+        taken = await db.scalars(
+            select(Ticket.seat).where(
+                Ticket.event_id == id,
+                Ticket.status != "cancelled",
+                Ticket.seat.is_not(None),
+            )
+        )
+        event["blocked_seats"] = sorted(
+            set(event.get("blocked_seats", [])).union(taken)
+        )
+    return event
 
 
 @app.post("/tickets", response_model=Receipt, status_code=201)
@@ -174,7 +198,7 @@ async def purchase(
 ):
     uid, token = auth
     eid = body.event_id
-    if key and (existing := await replay(db, key, uid, eid)):
+    if key and (existing := await replay(db, key, uid, eid, body.seat)):
         return existing
     user = await request(http, "GET", f"{settings.user_service_url}/users/{uid}", token)
     event = await request(
@@ -194,11 +218,19 @@ async def purchase(
             raise ValueError
     except (KeyError, ValueError, InvalidOperation):
         raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
+    width = LAYOUTS.get(event.get("seat_layout"), 0)
+    if bool(width) != bool(body.seat) or (
+        body.seat and int(body.seat.split("-")[1]) > width
+    ):
+        raise HTTPException(422, "INVALID_SEAT")
+    if body.seat and body.seat in event.get("blocked_seats", []):
+        raise HTTPException(409, "SEAT_TAKEN")
     if event["available_tickets"] <= 0:
-        if key and (existing := await replay(db, key, uid, eid)):
+        if key and (existing := await replay(db, key, uid, eid, body.seat)):
             return existing
         raise HTTPException(409, "EVENT_SOLD_OUT")
     ticket = Ticket(
+        seat=body.seat,
         user_id=uid,
         event_id=eid,
         price=price.quantize(Decimal(".01")),
@@ -210,8 +242,16 @@ async def purchase(
         await db.flush()
     except IntegrityError:
         await db.rollback()
-        if key and (existing := await replay(db, key, uid, eid)):
+        if key and (existing := await replay(db, key, uid, eid, body.seat)):
             return existing
+        if body.seat and await db.scalar(
+            select(Ticket.id).where(
+                Ticket.event_id == eid,
+                Ticket.seat == body.seat,
+                Ticket.status != "cancelled",
+            )
+        ):
+            raise HTTPException(409, "SEAT_TAKEN")
         raise
     await change_inventory(db, http, token, ticket, -1)
     tasks.add_task(
@@ -221,6 +261,7 @@ async def purchase(
         eid,
         ticket.price,
         event.get("currency", "TJS"),
+        ticket.seat,
     )
     return ticket
 

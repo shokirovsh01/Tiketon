@@ -60,7 +60,7 @@ async def inventory(http, event_id, token, delta, operation):
     )
 
 
-async def send_confirmation(email, ticket_id, event_id, price, currency):
+async def send_confirmation(email, ticket_id, event_id, price, currency, seat=None):
     if not settings.smtp_host:
         return
     try:
@@ -68,8 +68,9 @@ async def send_confirmation(email, ticket_id, event_id, price, currency):
         msg["From"] = settings.smtp_from
         msg["To"] = email
         msg["Subject"] = f"Ticketon · Билет №{ticket_id}"
+        position = " Ряд {}, место {}.".format(*seat.split("-")) if seat else ""
         msg.set_content(
-            f"Покупка подтверждена. Билет №{ticket_id}, мероприятие №{event_id}. Сумма {price} {currency}."
+            f"Покупка подтверждена. Билет №{ticket_id}, мероприятие №{event_id}.{position} Сумма {price} {currency}."
         )
         await aiosmtplib.send(
             msg,

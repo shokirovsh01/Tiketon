@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import DateTime, Numeric, func
+from sqlalchemy import DateTime, Index, Numeric, String, func, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -31,6 +31,17 @@ class Base(DeclarativeBase):
 
 class Ticket(Base):
     __tablename__ = "tickets"
+    __table_args__ = (
+        Index(
+            "uq_active_seat",
+            "event_id",
+            "seat",
+            unique=True,
+            postgresql_where=text("status <> 'cancelled' AND seat IS NOT NULL"),
+            sqlite_where=text("status <> 'cancelled' AND seat IS NOT NULL"),
+        ),
+    )
+    seat: Mapped[str | None] = mapped_column(String(4))
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(index=True)
     event_id: Mapped[int]

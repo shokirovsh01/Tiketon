@@ -22,28 +22,85 @@ from app.main import app, client  # noqa: E402
 
 event = dict(
     id=10,
-    title="Джаз под открытым небом",
+    title="Джазовые ночи",
     venue_name="Кохи Навруз",
     city="Душанбе",
     date_time="2027-08-15T19:00:00+05:00",
     price="45.00",
     currency="TJS",
-    available_tickets=10,
+    seat_layout="jazz-72",
+    blocked_seats=[
+        "1-2",
+        "1-3",
+        "1-9",
+        "2-5",
+        "2-6",
+        "2-10",
+        "3-3",
+        "3-11",
+        "4-1",
+        "4-7",
+        "4-8",
+        "5-4",
+        "6-9",
+        "6-10",
+    ],
+    available_tickets=58,
 )
+
+
+events = {
+    10: event,
+    11: dict(
+        id=11,
+        title="Душанбе → Дубай",
+        city="Душанбе",
+        venue_name="Рейс TK 204 · Эконом",
+        date_time="2027-08-16T09:40:00+05:00",
+        price="1850.00",
+        currency="TJS",
+        seat_layout="flight-36",
+        blocked_seats=["1-2", "2-5", "3-1", "3-2", "4-4", "6-3"],
+        available_tickets=30,
+    ),
+    12: dict(
+        id=12,
+        title="Душанбе → Ташкент",
+        city="Душанбе",
+        venue_name="Поезд 302 · Вагон 04",
+        date_time="2027-08-17T14:20:00+05:00",
+        price="320.00",
+        currency="TJS",
+        seat_layout="rail-24",
+        blocked_seats=["1-3", "2-1", "4-4", "6-2"],
+        available_tickets=20,
+    ),
+}
+capacities = {key: item["available_tickets"] for key, item in events.items()}
 
 
 def mock(req):
     if req.url.path == "/users/1":
         return httpx.Response(200, json={"id": 1, "email": "demo@example.com"})
-    if req.url.path == "/events/10":
-        return httpx.Response(200, json=event)
-    if req.url.path == "/events/10/tickets" and req.method == "PATCH":
+    parts = req.url.path.split("/")
+    if (
+        len(parts) < 3
+        or parts[1] != "events"
+        or not parts[2].isdigit()
+        or int(parts[2]) not in events
+    ):
+        return httpx.Response(404, json={"error": {"code": "EVENT_NOT_FOUND"}})
+    eid = int(parts[2])
+    item = events[eid]
+    if req.url.path == f"/events/{eid}":
+        return httpx.Response(200, json=item)
+    if req.url.path == f"/events/{eid}/tickets" and req.method == "PATCH":
         import json
 
-        count = event["available_tickets"] + json.loads(req.content)["delta"]
-        if not 0 <= count <= 10:
+        count = item["available_tickets"] + json.loads(req.content)["delta"]
+        if not 0 <= count <= capacities[eid]:
             return httpx.Response(409, json={"error": {"code": "EVENT_SOLD_OUT"}})
-        event["available_tickets"] = count
+        item["available_tickets"] = count
         return httpx.Response(204)
     return httpx.Response(404, json={"error": {"code": "EVENT_NOT_FOUND"}})
 
@@ -83,4 +140,4 @@ async def catalog():
 if __name__ == "__main__":
     app.router.lifespan_context = lifespan
     app.dependency_overrides[client] = upstream
-    uvicorn.run(app, host="127.0.0.1", port=18003)
+    uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("TICKET_DEMO_PORT", "18003")))

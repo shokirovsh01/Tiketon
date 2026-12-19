@@ -4,7 +4,13 @@ const demo = location.protocol === 'file:' || params.has('demo')
 const eventId = Number(params.get('event_id'))
 const dialog = $('dialog'), notice = $('#notice'), cards = $('#cards')
 const sample = {id:10,title:'Джаз под открытым небом',city:'Душанбе',venue_name:'Кохи Навруз',date_time:'2027-08-15T19:00:00+05:00',price:'45.00',currency:'TJS',available_tickets:15}
-const initial = [{id:101,user_id:1,event_id:10,status:'confirmed',price:'45.00'}]
+Object.assign(sample,{title:'Джазовые ночи',seat_layout:'jazz-72',blocked_seats:['1-2','1-3','1-9','2-5','2-6','2-10','3-3','3-11','4-1','4-7','4-8','5-4','6-9','6-10'],available_tickets:58})
+const initial = [{id:101,user_id:1,event_id:10,status:'confirmed',price:'45.00',seat:'4-5'}]
+const samples={
+  10:sample,
+  11:{...sample,id:11,title:'Душанбе → Дубай',venue_name:'Рейс TK 204 · Эконом',date_time:'2027-08-16T09:40:00+05:00',price:'1850.00',seat_layout:'flight-36',blocked_seats:['1-2','2-5','3-1','3-2','4-4','6-3'],available_tickets:30},
+  12:{...sample,id:12,title:'Душанбе → Ташкент',venue_name:'Поезд 302 · Вагон 04',date_time:'2027-08-17T14:20:00+05:00',price:'320.00',seat_layout:'rail-24',blocked_seats:['1-3','2-1','4-4','6-2'],available_tickets:20}
+}
 const read = () => JSON.parse(localStorage.getItem('ticketon.demo') || JSON.stringify(initial))
 const save = list => localStorage.setItem('ticketon.demo',JSON.stringify(list))
 let cancelled=false, revision=0
@@ -30,14 +36,16 @@ async function api(path, method='GET',body,key){
       sessionStorage.removeItem('access_token')
       $('#account').textContent='Войти ↗'
     }
-    throw Error(obj.error?.message||'Ошибка сервиса')
+    throw Object.assign(Error(obj.error?.message||'Ошибка сервиса'),{code:obj.error?.code})
   }
   return obj
 }
 function poster(el,event){
   drawSculpture(el.querySelector('canvas'),event.id||0)
   el.querySelector('strong').textContent=event.title.split(' ')[0].toUpperCase().slice(0,7)
-  el.querySelector('small').textContent='LIVE  /  '+event.city
+  const tag={'rail-24':'ПОЕЗД','flight-36':'АВИА'}[event.seat_layout]||'LIVE'
+  el.querySelector('small').textContent=tag+'  /  '+event.city
+  if(tag!=='LIVE')el.querySelector('strong').textContent=tag
   if(matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matches){
     el.onpointermove=e=>{el.style.transform='rotateY('+((e.clientX/innerWidth-.5)*7)+'deg)'}
     el.onpointerleave=()=>el.style.transform=''
@@ -66,12 +74,13 @@ function show(title,subtitle,action,fn){
 async function card(ticket,version){
   const id=ticket?.event_id||eventId
   let event
-  try{event=demo?sample:await api('/ui/event/'+id)}
+  try{event=demo?samples[id]||sample:await api('/ui/event/'+id)}
   catch(e){
     if(!ticket)throw e
     event={title:'Мероприятие №'+id,city:'',venue_name:'Данные площадки недоступны',currency:''}
   }
   if(version!==revision)return
+  if(!ticket && ['jazz-72','flight-36','rail-24'].includes(event.seat_layout))return openHall(event)
   const el=$('#ticket').content.firstElementChild.cloneNode(true)
   const cost=(ticket?.price??event.price)+' '+event.currency
   const date=event.date_time?new Date(event.date_time).toLocaleString('ru-RU',{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Dushanbe'}):''
@@ -79,7 +88,7 @@ async function card(ticket,version){
   el.querySelector('label').textContent=ticket?(cancelled?'Отменён':'Подтверждён')+'  /  №'+ticket.id:'Входной билет'
   el.querySelector('h2').textContent=event.title
   el.querySelector('.date').textContent=date
-  el.querySelector('.venue').textContent=[event.city,event.venue_name].filter(Boolean).join(' · ')
+  el.querySelector('.venue').textContent=[event.city,event.venue_name,seatText(ticket?.seat)].filter(Boolean).join(' · ')
   el.querySelector('.stub b').textContent=cost
   const button=el.querySelector('button')
   button.textContent=ticket?'Подробнее ↗':event.available_tickets?'Оформить →':'Мест нет'
@@ -88,7 +97,7 @@ async function card(ticket,version){
     try{
       if(ticket){
         const t=demo?ticket:await api('/tickets/'+ticket.id)
-        show('Билет №'+t.id,[event.title,date,event.venue_name,cost].join(' · '),t.status==='confirmed'?'Отменить билет':null,()=>{
+        show('Билет №'+t.id,[event.title,date,event.venue_name,seatText(t.seat),cost].filter(Boolean).join(' · '),t.status==='confirmed'?'Отменить билет':null,()=>{
           show('Отменить билет?','Место снова станет доступно другим покупателям.','Да, отменить',async()=>{
             if(demo)save(read().map(x=>x.id===t.id?{...x,status:'cancelled'}:x))
             else await api('/tickets/'+t.id,'DELETE')
@@ -137,4 +146,5 @@ document.querySelectorAll('#tabs button').forEach((btn,i)=>btn.onclick=()=>{
   cancelled=Boolean(i)
   render()
 })
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 render()

@@ -25,6 +25,16 @@ async def test_parallel_postgres():
             yield db
 
     async def mock(req):
+        if req.url.path == "/events/10":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 10,
+                    "price": "45.00",
+                    "available_tickets": 58,
+                    "seat_layout": "jazz-72",
+                },
+            )
         if req.method == "PATCH":
             changes.append(req.headers["Idempotency-Key"])
             await asyncio.sleep(0.08)
@@ -78,6 +88,29 @@ async def test_parallel_postgres():
             )
             assert changes == [f"ticket-{tid}-reserving", f"ticket-{tid}-returning"]
             assert (await h.get(f"/tickets/{tid}")).json()["status"] == "cancelled"
+            # Eight distinct orders competing for one seat.
+            results = await asyncio.gather(
+                *(
+                    h.post(
+                        "/tickets",
+                        json={"event_id": 10, "seat": "4-6"},
+                        headers={"Idempotency-Key": f"{time.time_ns()}-{i}"},
+                    )
+                    for i in range(8)
+                )
+            )
+            winners = [r.json() for r in results if r.status_code == 201]
+            assert len(winners) == 1 and len(changes) == 3
+            assert (
+                sum(
+                    r.status_code == 409 and r.json()["error"]["code"] == "SEAT_TAKEN"
+                    for r in results
+                )
+                == 7
+            )
+            assert (
+                await h.delete("/tickets/" + str(winners[0]["id"]))
+            ).status_code == 200
     finally:
         app.dependency_overrides.clear()
         await engine.dispose()

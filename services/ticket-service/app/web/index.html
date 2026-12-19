@@ -3,7 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ticketon — Мои билеты</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="hall.css">
 <header><nav><a class="brand" href="./"><i></i>ticketon</a><a id="catalog" href="?event_id=10">Афиша</a><a class="active" id="mine" href="./">Мои билеты</a><button id="account">Войти ↗</button></nav></header>
 <main>
 <div class="eyebrow"><span id="mode">TICKETON</span><span> / </span> Душанбе</div>
@@ -21,5 +23,10 @@
 </template>
 <dialog><form method="dialog"><button aria-label="Закрыть">×</button></form><div id="detail"></div></dialog>
 <script src="sculpture.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="express.js"></script>
+<script src="transport.js"></script>
+<script src="stage.js"></script>
+<script src="hall.js"></script>
 <script src="app.js"></script>
 </html>

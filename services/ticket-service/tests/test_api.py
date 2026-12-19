@@ -30,6 +30,28 @@ async def api():
     def mock(req):
         calls.append(req)
         path = req.url.path
+        if path in ("/events/11", "/events/12"):
+            eid = int(path.split("/")[-1])
+            return httpx.Response(
+                200,
+                json={
+                    "id": eid,
+                    "seat_layout": "flight-36" if eid == 11 else "rail-24",
+                    "price": "100",
+                    "available_tickets": 10,
+                },
+            )
+        if path == "/events/10":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 10,
+                    "seat_layout": "jazz-72",
+                    "blocked_seats": ["2-2"],
+                    "price": "45",
+                    "available_tickets": 4,
+                },
+            )
         if path == "/events/6/tickets" and json.loads(req.content)["delta"] == 1:
             raise httpx.ReadTimeout("lost cancellation")
         if path == "/events/7":
@@ -168,3 +190,42 @@ async def test_purchase_without_key(api):
     assert result.status_code == 201
     assert result.json()["idempotency_key"] is None
     assert (await local.get("/health")).json() == {"status": "ok"}
+
+
+async def test_numbered_seat(api):
+    local, calls = api
+
+    async def buy(seat):
+        return await local.post("/tickets", json={"event_id": 10, "seat": seat})
+
+    assert (await buy(None)).status_code == 422
+    assert (await buy("2-13")).status_code == 422
+    assert (await buy("2-2")).status_code == 409
+    ticket = (await buy("2-4")).json()
+    assert ticket["seat"] == "2-4"
+    assert (await buy("2-4")).json() == ticket
+    assert (await buy("2-5")).json()["error"]["code"] == "KEY_CONFLICT"
+    assert "2-4" in (await local.get("/ui/event/10")).json()["blocked_seats"]
+    local.headers["Idempotency-Key"] = "new"
+    assert (await buy("2-4")).json()["error"]["code"] == "SEAT_TAKEN"
+    assert len([r for r in calls if r.method == "PATCH"]) == 1
+    await local.delete("/tickets/" + str(ticket["id"]))
+    assert "2-4" not in (await local.get("/ui/event/10")).json()["blocked_seats"]
+    assert (await buy("2-4")).status_code == 201
+
+
+async def test_transport_layouts(api):
+    local, _ = api
+    for eid, width in [(11, 6), (12, 4)]:
+        local.headers["Idempotency-Key"] = str(eid)
+        invalid = await local.post(
+            "/tickets", json={"event_id": eid, "seat": f"1-{width+1}"}
+        )
+        assert invalid.status_code == 422
+        valid = await local.post("/tickets", json={"event_id": eid, "seat": "2-4"})
+        assert valid.status_code == 201
+        assert valid.json()["seat"] == "2-4"
+    tickets = (await local.get("/tickets")).json()
+    await local.delete("/tickets/" + str(tickets[0]["id"]))
+    assert (await local.get("/ui/event/11")).json()["blocked_seats"] == ["2-4"]
+    assert (await local.get("/ui/event/12")).json()["blocked_seats"] == []
