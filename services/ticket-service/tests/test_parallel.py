@@ -1,0 +1,83 @@
+import asyncio
+import os
+import time
+
+import httpx
+import jwt
+import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.db import get_db, settings
+from app.main import app, client
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not os.getenv("TICKET_TEST_DB"), reason="Requires disposable migrated PostgreSQL"
+)
+async def test_parallel_postgres():
+    engine = create_async_engine(os.environ["TICKET_TEST_DB"])
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    changes = []
+
+    async def database():
+        async with sessions() as db:
+            yield db
+
+    async def mock(req):
+        if req.method == "PATCH":
+            changes.append(req.headers["Idempotency-Key"])
+            await asyncio.sleep(0.08)
+            return httpx.Response(204)
+        return httpx.Response(
+            200,
+            json={
+                "id": 1,
+                "email": "test@example.com",
+                "price": "25.00",
+                "available_tickets": 1,
+            },
+        )
+
+    async def upstream():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as h:
+            yield h
+
+    app.dependency_overrides.update({get_db: database, client: upstream})
+    auth = jwt.encode(
+        {"sub": "1", "exp": int(time.time()) + 180},
+        settings.jwt_secret_key,
+        algorithm="HS256",
+    )
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+            headers={
+                "Authorization": "Bearer " + auth,
+                "Idempotency-Key": str(time.time_ns()),
+            },
+        ) as h:
+            results = await asyncio.gather(
+                *(h.post("/tickets", json={"event_id": 1}) for _ in range(8))
+            )
+            assert all(
+                r.status_code == 201 or r.json()["error"]["code"] == "INVENTORY_PENDING"
+                for r in results
+            )
+            ids = {r.json()["id"] for r in results if r.status_code == 201}
+            assert len(ids) == 1
+            tid = ids.pop()
+            results = await asyncio.gather(
+                *(h.delete(f"/tickets/{tid}") for _ in range(8))
+            )
+            assert any(r.status_code == 200 for r in results)
+            assert all(
+                r.status_code == 200 or r.json()["error"]["code"] == "INVENTORY_PENDING"
+                for r in results
+            )
+            assert changes == [f"ticket-{tid}-reserving", f"ticket-{tid}-returning"]
+            assert (await h.get(f"/tickets/{tid}")).json()["status"] == "cancelled"
+    finally:
+        app.dependency_overrides.clear()
+        await engine.dispose()

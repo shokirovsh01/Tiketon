@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, PositiveInt
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException as HTTPError
@@ -31,6 +31,7 @@ messages = {
     "TICKET_NOT_FOUND": "Билет не найден",
     "EVENT_SOLD_OUT": "Свободных мест нет",
     "KEY_CONFLICT": "Ключ уже использован для другой покупки",
+    "INVENTORY_PENDING": "Проверяем изменение мест. Не оформляйте новый билет до уточнения статуса.",
     "SERVICE_UNAVAILABLE": "Сервис временно недоступен",
     "INVALID_SERVICE_RESPONSE": "Сервис вернул некорректные данные",
     "USER_NOT_FOUND": "Пользователь не найден",
@@ -87,6 +88,12 @@ def identity(auth=Security(HTTPBearer(auto_error=False))):
     raise HTTPException(401, "INVALID_TOKEN")
 
 
+@app.get("/health")
+async def health(db: AsyncSession = Depends(get_db)):
+    await db.execute(text("SELECT id FROM tickets LIMIT 1"))
+    return {"status": "ok"}
+
+
 class Purchase(BaseModel):
     event_id: PositiveInt
 
@@ -102,12 +109,14 @@ class Receipt(BaseModel):
 
 
 def owned(uid):
-    return select(Ticket).where(Ticket.user_id == uid)
+    return select(Ticket).where(
+        Ticket.user_id == uid, Ticket.status.in_(["confirmed", "cancelled"])
+    )
 
 
-async def find_ticket(db, uid, ticket_id, lock=False):
+async def find_ticket(db, uid, ticket_id):
     query = owned(uid).where(Ticket.id == ticket_id)
-    ticket = await db.scalar(query.with_for_update() if lock else query)
+    ticket = await db.scalar(query)
     if ticket is None:
         raise HTTPException(404, "TICKET_NOT_FOUND")
     return ticket
@@ -117,7 +126,30 @@ async def replay(db, key, uid, event_id):
     existing = await db.scalar(select(Ticket).where(Ticket.idempotency_key == key))
     if existing and (existing.user_id != uid or existing.event_id != event_id):
         raise HTTPException(409, "KEY_CONFLICT")
+    if existing and existing.status not in ("confirmed", "cancelled"):
+        raise HTTPException(409, "INVENTORY_PENDING")
     return existing
+
+
+async def change_inventory(db, http, token, ticket, delta):
+    # Record the intent durably before sending PATCH. If the process dies or
+    # the response is lost, a retry cannot silently change inventory twice.
+    ticket.status = "reserving" if delta < 0 else "returning"
+    await db.commit()
+    operation = f"ticket-{ticket.id}-{ticket.status}"
+    try:
+        await inventory(http, ticket.event_id, token, delta, operation)
+    except HTTPException as exc:
+        if exc.status_code >= 500:
+            raise HTTPException(503, "INVENTORY_PENDING") from exc
+        if delta < 0:
+            await db.delete(ticket)
+        else:
+            ticket.status = "confirmed"
+        await db.commit()
+        raise
+    ticket.status = "confirmed" if delta < 0 else "cancelled"
+    await db.commit()
 
 
 @app.get("/ui/event/{id}", include_in_schema=False)
@@ -181,8 +213,7 @@ async def purchase(
         if key and (existing := await replay(db, key, uid, eid)):
             return existing
         raise
-    await inventory(http, eid, token, -1)
-    await db.commit()
+    await change_inventory(db, http, token, ticket, -1)
     tasks.add_task(
         send_confirmation,
         user["email"],
@@ -213,9 +244,15 @@ async def cancel(
     db: AsyncSession = Depends(get_db),
     http: httpx.AsyncClient = Depends(client),
 ):
-    ticket = await find_ticket(db, auth[0], id, lock=True)
+    ticket = await db.scalar(
+        select(Ticket)
+        .where(Ticket.user_id == auth[0], Ticket.id == id)
+        .with_for_update()
+    )
+    if ticket is None:
+        raise HTTPException(404, "TICKET_NOT_FOUND")
+    if ticket.status not in ("confirmed", "cancelled"):
+        raise HTTPException(409, "INVENTORY_PENDING")
     if ticket.status == "confirmed":
-        await inventory(http, ticket.event_id, auth[1], 1)
-        ticket.status = "cancelled"
-        await db.commit()
+        await change_inventory(db, http, auth[1], ticket, 1)
     return ticket

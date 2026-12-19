@@ -14,7 +14,12 @@ services:
       timeout: 3s
   ticket-service:
     build: .
-    ports: ["8003:8003"]
+    ports: ["127.0.0.1:8003:8003"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://ticket:ticket@ticket-db:5432/tickets_db

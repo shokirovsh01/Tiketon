@@ -14,13 +14,14 @@ async def client():
         yield http
 
 
-async def request(http, method, url, token, **kwargs):
+async def request(http, method, url, token, operation=None, **kwargs):
+    headers = {"Authorization": token}
+    if operation:
+        headers["Idempotency-Key"] = operation
     # A PATCH can already have changed inventory when a timeout arrives.
     for attempt in range(3 if method == "GET" else 1):
         try:
-            response = await http.request(
-                method, url, headers={"Authorization": token}, **kwargs
-            )
+            response = await http.request(method, url, headers=headers, **kwargs)
             if response.status_code < 500:
                 if response.is_success:
                     if method == "PATCH":
@@ -48,12 +49,13 @@ async def request(http, method, url, token, **kwargs):
     raise HTTPException(503, "SERVICE_UNAVAILABLE")
 
 
-async def inventory(http, event_id, token, delta):
+async def inventory(http, event_id, token, delta, operation):
     await request(
         http,
         "PATCH",
         f"{settings.event_service_url}/events/{event_id}/tickets",
         token,
+        operation=operation,
         json={"delta": delta},
     )
 

@@ -11,7 +11,7 @@ let cancelled=false, revision=0
 const page = location.href.split('?')[0].split('#')[0] + (demo?'?demo=1':'')
 $('#mine').href=page
 $('#catalog').href=demo?'?demo=1&event_id=10':'/events/'
-$('#mode').textContent=demo?'Демо · без оплаты':'Ticketon'
+$('#mode').textContent=demo?'Демо · без оплаты':sessionStorage.training?'Учебный API':'Ticketon'
 $('#account').textContent=demo?'Сбросить':sessionStorage.access_token?'Выйти':'Войти ↗'
 $('#account').onclick=()=>{
   if(demo){save(initial);location.href=page;return}
@@ -25,25 +25,17 @@ async function api(path, method='GET',body,key){
   if(body)headers['Content-Type']='application/json'
   const r=await fetch(path,{method,headers,body:JSON.stringify(body)})
   const obj=await r.json()
-  if(!r.ok)throw Error(obj.error?.message||'Ошибка сервиса')
+  if(!r.ok){
+    if(r.status===401){
+      sessionStorage.removeItem('access_token')
+      $('#account').textContent='Войти ↗'
+    }
+    throw Error(obj.error?.message||'Ошибка сервиса')
+  }
   return obj
 }
 function poster(el,event){
-  const ctx=el.querySelector('canvas').getContext('2d')
-  const gradient=ctx.createLinearGradient(0,0,900,680)
-  gradient.addColorStop(0,'#071575')
-  gradient.addColorStop(.52,'#324eff')
-  gradient.addColorStop(1,'#6812c8')
-  ctx.fillStyle=gradient
-  ctx.fillRect(0,0,900,680)
-  for(let n=0;n<138;n++){
-    ctx.strokeStyle='hsla('+(175+n*.62)+',100%,77%,.68)'
-    ctx.lineWidth=2
-    ctx.beginPath()
-    ctx.moveTo(-30,600-n*1.6)
-    ctx.bezierCurveTo(350,770-n*7,460,-290+n*8,980,130+n*2)
-    ctx.stroke()
-  }
+  drawSculpture(el.querySelector('canvas'),event.id||0)
   el.querySelector('strong').textContent=event.title.split(' ')[0].toUpperCase().slice(0,7)
   el.querySelector('small').textContent='LIVE  /  '+event.city
   if(matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matches){

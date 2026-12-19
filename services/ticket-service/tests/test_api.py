@@ -1,5 +1,4 @@
 import json
-import os
 import time
 from unittest.mock import AsyncMock
 
@@ -8,11 +7,8 @@ import jwt
 import pytest
 import pytest_asyncio
 
-os.environ.update(
-    DATABASE_URL="sqlite+aiosqlite://", JWT_SECRET_KEY="test" * 10, SMTP_HOST=""
-)
-from app.db import Base, engine, settings  # noqa: E402
-from app.main import app, client  # noqa: E402
+from app.db import Base, engine, settings
+from app.main import app, client
 
 pytestmark = pytest.mark.asyncio
 
@@ -34,6 +30,14 @@ async def api():
     def mock(req):
         calls.append(req)
         path = req.url.path
+        if path == "/events/6/tickets" and json.loads(req.content)["delta"] == 1:
+            raise httpx.ReadTimeout("lost cancellation")
+        if path == "/events/7":
+            return httpx.Response(
+                200, json={"id": 7, "price": "NaN", "available_tickets": 1}
+            )
+        if path == "/events/5/tickets":
+            raise httpx.ReadTimeout("lost confirmation")
         if path == "/users/1":
             return httpx.Response(200, json={"id": 1, "email": "test@example.com"})
         if path == "/events/2":
@@ -107,3 +111,60 @@ async def test_auth(api):
     local.headers.clear()
     assert (await local.get("/tickets")).status_code == 401
     assert len(calls) == 1
+
+
+async def test_uncertain_inventory(api):
+    from app.reconcile import run
+
+    local, calls = api
+    for status in [503, 409]:
+        result = await local.post("/tickets", json={"event_id": 5})
+        assert result.status_code == status
+        assert result.json()["error"]["code"] == "INVENTORY_PENDING"
+    patches = [x for x in calls if x.method == "PATCH"]
+    assert len(patches) == 1
+    assert (await local.get("/tickets")).json() == []
+    await run(patches[0].headers["Idempotency-Key"], "applied")
+    assert (await local.post("/tickets", json={"event_id": 5})).json()[
+        "status"
+    ] == "confirmed"
+    assert len([x for x in calls if x.method == "PATCH"]) == 1
+
+
+async def test_uncertain_cancel(api):
+    from app.reconcile import run
+
+    local, calls = api
+    t = (await local.post("/tickets", json={"event_id": 6})).json()
+    path = f"/tickets/{t['id']}"
+    for status in (503, 409):
+        assert (await local.delete(path)).status_code == status
+    await run(f"ticket-{t['id']}-returning", "applied")
+    assert (await local.delete(path)).json()["status"] == "cancelled"
+    assert len([x for x in calls if x.method == "PATCH"]) == 2
+
+
+async def test_invalid_upstream_price(api):
+    local, calls = api
+    assert (await local.post("/tickets", json={"event_id": 7})).status_code == 502
+    assert not any(x.method == "PATCH" for x in calls)
+
+
+@pytest.mark.parametrize("claims", [{"type": "refresh"}, {"exp": 1}, {"sub": "-1"}])
+async def test_invalid_token(api, claims):
+    local, calls = api
+    payload = {"sub": "1", "exp": int(time.time()) + 3600, **claims}
+    local.headers["Authorization"] = "Bearer " + jwt.encode(
+        payload, settings.jwt_secret_key, algorithm="HS256"
+    )
+    assert (await local.get("/tickets")).status_code == 401
+    assert not calls
+
+
+async def test_purchase_without_key(api):
+    local, _ = api
+    del local.headers["Idempotency-Key"]
+    result = await local.post("/tickets", json={"event_id": 1})
+    assert result.status_code == 201
+    assert result.json()["idempotency_key"] is None
+    assert (await local.get("/health")).json() == {"status": "ok"}
