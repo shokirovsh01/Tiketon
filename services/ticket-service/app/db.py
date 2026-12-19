@@ -1,0 +1,47 @@
+from datetime import datetime
+from decimal import Decimal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import DateTime, Numeric, func
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    database_url: str
+    jwt_secret_key: str
+    user_service_url: str = "http://localhost:8001"
+    event_service_url: str = "http://localhost:8002"
+    smtp_host: str = ""
+    smtp_port: int = 2525
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "tickets@example.com"
+
+
+settings = Settings()
+engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Ticket(Base):
+    __tablename__ = "tickets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(index=True)
+    event_id: Mapped[int]
+    status: Mapped[str] = mapped_column(default="confirmed")
+    price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    idempotency_key: Mapped[str | None] = mapped_column(unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+async def get_db():
+    async with sessions() as session:
+        yield session

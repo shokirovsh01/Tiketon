@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ticketon — Мои билеты</title>
+<link rel="stylesheet" href="style.css">
+<header><nav><a class="brand" href="./"><i></i>ticketon</a><a id="catalog" href="?event_id=10">Афиша</a><a class="active" id="mine" href="./">Мои билеты</a><button id="account">Войти ↗</button></nav></header>
+<main>
+<div class="eyebrow"><span id="mode">TICKETON</span><span> / </span> Душанбе</div>
+<h1 id="heading">Мои билеты</h1>
+<div id="tabs"><button class="selected">Активные</button><button>Отменённые</button></div>
+<p id="notice" role="status"></p>
+<section id="cards"></section>
+</main>
+<template id="ticket">
+<article>
+<div class="art"><canvas width="900" height="680"></canvas><b>ticketon</b><strong></strong><small>LIVE &nbsp; / &nbsp; DUSHANBE</small></div>
+<div class="info"><label></label><h2></h2><div class="date"></div><p class="venue"></p></div>
+<div class="stub"><span>Стоимость</span><b></b><button></button></div>
+</article>
+</template>
+<dialog><form method="dialog"><button aria-label="Закрыть">×</button></form><div id="detail"></div></dialog>
+<script src="app.js"></script>
+</html>

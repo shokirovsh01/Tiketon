@@ -1,0 +1,221 @@
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Literal
+
+import httpx
+import jwt
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Security
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPBearer
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, PositiveInt
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.exceptions import HTTPException as HTTPError
+
+from .clients import client, inventory, request, send_confirmation
+from .db import Ticket, get_db, settings
+
+app = FastAPI(title="Ticketon · Ticket Service")
+app.mount(
+    "/wallet",
+    StaticFiles(directory=Path(__file__).parent / "web", html=True),
+    name="wallet",
+)
+messages = {
+    "INVALID_TOKEN": "Войдите с действующим токеном",
+    "INVALID_REQUEST": "Проверьте параметры запроса",
+    "TICKET_NOT_FOUND": "Билет не найден",
+    "EVENT_SOLD_OUT": "Свободных мест нет",
+    "KEY_CONFLICT": "Ключ уже использован для другой покупки",
+    "SERVICE_UNAVAILABLE": "Сервис временно недоступен",
+    "INVALID_SERVICE_RESPONSE": "Сервис вернул некорректные данные",
+    "USER_NOT_FOUND": "Пользователь не найден",
+    "EVENT_NOT_FOUND": "Мероприятие не найдено",
+}
+
+
+def error(status, code):
+    return JSONResponse(
+        {
+            "error": {
+                "code": code,
+                "message": messages.get(code, "Не удалось выполнить запрос"),
+                "status": status,
+            }
+        },
+        status_code=status,
+    )
+
+
+@app.exception_handler(HTTPError)
+async def http_error(_, exc):
+    return error(exc.status_code, exc.detail)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(_, exc):
+    return error(422, "INVALID_REQUEST")
+
+
+@app.exception_handler(SQLAlchemyError)
+async def unavailable(_, exc):
+    return error(503, "SERVICE_UNAVAILABLE")
+
+
+def identity(auth=Security(HTTPBearer(auto_error=False))):
+    if auth:
+        try:
+            claims = jwt.decode(
+                auth.credentials,
+                settings.jwt_secret_key,
+                algorithms=["HS256"],
+                options={"require": ["exp", "sub"]},
+            )
+            uid = int(claims["sub"])
+            if (
+                0 < uid <= 2147483647
+                and claims.get("type", "access") == "access"
+                and claims.get("token_type", "access") == "access"
+            ):
+                return uid, "Bearer " + auth.credentials
+        except (jwt.InvalidTokenError, ValueError, TypeError):
+            pass
+    raise HTTPException(401, "INVALID_TOKEN")
+
+
+class Purchase(BaseModel):
+    event_id: PositiveInt
+
+
+class Receipt(BaseModel):
+    id: int
+    user_id: int
+    event_id: int
+    status: Literal["confirmed", "cancelled"]
+    price: Decimal
+    idempotency_key: str | None
+    created_at: datetime
+
+
+def owned(uid):
+    return select(Ticket).where(Ticket.user_id == uid)
+
+
+async def find_ticket(db, uid, ticket_id, lock=False):
+    query = owned(uid).where(Ticket.id == ticket_id)
+    ticket = await db.scalar(query.with_for_update() if lock else query)
+    if ticket is None:
+        raise HTTPException(404, "TICKET_NOT_FOUND")
+    return ticket
+
+
+async def replay(db, key, uid, event_id):
+    existing = await db.scalar(select(Ticket).where(Ticket.idempotency_key == key))
+    if existing and (existing.user_id != uid or existing.event_id != event_id):
+        raise HTTPException(409, "KEY_CONFLICT")
+    return existing
+
+
+@app.get("/ui/event/{id}", include_in_schema=False)
+async def event_info(
+    id: PositiveInt, auth=Depends(identity), http: httpx.AsyncClient = Depends(client)
+):
+    return await request(
+        http, "GET", f"{settings.event_service_url}/events/{id}", auth[1]
+    )
+
+
+@app.post("/tickets", response_model=Receipt, status_code=201)
+async def purchase(
+    body: Purchase,
+    tasks: BackgroundTasks,
+    auth=Depends(identity),
+    key: str | None = Header(
+        None, alias="Idempotency-Key", min_length=1, max_length=128, pattern=r"^\S+$"
+    ),
+    db: AsyncSession = Depends(get_db),
+    http: httpx.AsyncClient = Depends(client),
+):
+    uid, token = auth
+    eid = body.event_id
+    if key and (existing := await replay(db, key, uid, eid)):
+        return existing
+    user = await request(http, "GET", f"{settings.user_service_url}/users/{uid}", token)
+    event = await request(
+        http, "GET", f"{settings.event_service_url}/events/{eid}", token
+    )
+    try:
+        price = Decimal(str(event["price"]))
+        if (
+            user["id"] != uid
+            or not isinstance(user["email"], str)
+            or event["id"] != eid
+            or not price.is_finite()
+            or not 0 <= price < 100000000
+            or price != price.quantize(Decimal(".01"))
+            or type(event["available_tickets"]) is not int
+        ):
+            raise ValueError
+    except (KeyError, ValueError, InvalidOperation):
+        raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
+    if event["available_tickets"] <= 0:
+        if key and (existing := await replay(db, key, uid, eid)):
+            return existing
+        raise HTTPException(409, "EVENT_SOLD_OUT")
+    ticket = Ticket(
+        user_id=uid,
+        event_id=eid,
+        price=price.quantize(Decimal(".01")),
+        idempotency_key=key,
+    )
+    db.add(ticket)
+    # Acquire the unique key before making any change in Event Service.
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        if key and (existing := await replay(db, key, uid, eid)):
+            return existing
+        raise
+    await inventory(http, eid, token, -1)
+    await db.commit()
+    tasks.add_task(
+        send_confirmation,
+        user["email"],
+        ticket.id,
+        eid,
+        ticket.price,
+        event.get("currency", "TJS"),
+    )
+    return ticket
+
+
+@app.get("/tickets", response_model=list[Receipt])
+async def listing(auth=Depends(identity), db: AsyncSession = Depends(get_db)):
+    return (await db.scalars(owned(auth[0]).order_by(Ticket.id.desc()))).all()
+
+
+@app.get("/tickets/{id}", response_model=Receipt)
+async def details(
+    id: PositiveInt, auth=Depends(identity), db: AsyncSession = Depends(get_db)
+):
+    return await find_ticket(db, auth[0], id)
+
+
+@app.delete("/tickets/{id}", response_model=Receipt)
+async def cancel(
+    id: PositiveInt,
+    auth=Depends(identity),
+    db: AsyncSession = Depends(get_db),
+    http: httpx.AsyncClient = Depends(client),
+):
+    ticket = await find_ticket(db, auth[0], id, lock=True)
+    if ticket.status == "confirmed":
+        await inventory(http, ticket.event_id, auth[1], 1)
+        ticket.status = "cancelled"
+        await db.commit()
+    return ticket

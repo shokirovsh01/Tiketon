@@ -1,0 +1,81 @@
+import asyncio
+import logging
+from email.message import EmailMessage
+
+import aiosmtplib
+import httpx
+from fastapi import HTTPException
+
+from .db import settings
+
+
+async def client():
+    async with httpx.AsyncClient(timeout=4) as http:
+        yield http
+
+
+async def request(http, method, url, token, **kwargs):
+    # A PATCH can already have changed inventory when a timeout arrives.
+    for attempt in range(3 if method == "GET" else 1):
+        try:
+            response = await http.request(
+                method, url, headers={"Authorization": token}, **kwargs
+            )
+            if response.status_code < 500:
+                if response.is_success:
+                    if method == "PATCH":
+                        return None
+                    try:
+                        data = response.json()
+                        if isinstance(data, dict):
+                            return data
+                    except ValueError:
+                        pass
+                    raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
+                if response.status_code in (401, 403, 404, 409, 422):
+                    try:
+                        code = response.json()["error"]["code"]
+                        if not isinstance(code, str):
+                            raise ValueError
+                    except (ValueError, KeyError, TypeError):
+                        code = "SERVICE_REJECTED"
+                    raise HTTPException(response.status_code, code)
+                break
+        except httpx.RequestError:
+            pass
+        if method == "GET" and attempt < 2:
+            await asyncio.sleep(0.1 * (attempt + 1))
+    raise HTTPException(503, "SERVICE_UNAVAILABLE")
+
+
+async def inventory(http, event_id, token, delta):
+    await request(
+        http,
+        "PATCH",
+        f"{settings.event_service_url}/events/{event_id}/tickets",
+        token,
+        json={"delta": delta},
+    )
+
+
+async def send_confirmation(email, ticket_id, event_id, price, currency):
+    if not settings.smtp_host:
+        return
+    try:
+        msg = EmailMessage()
+        msg["From"] = settings.smtp_from
+        msg["To"] = email
+        msg["Subject"] = f"Ticketon · Билет №{ticket_id}"
+        msg.set_content(
+            f"Покупка подтверждена. Билет №{ticket_id}, мероприятие №{event_id}. Сумма {price} {currency}."
+        )
+        await aiosmtplib.send(
+            msg,
+            hostname=settings.smtp_host,
+            port=settings.smtp_port,
+            username=settings.smtp_user or None,
+            password=settings.smtp_password or None,
+            timeout=8,
+        )
+    except Exception:
+        logging.exception("Email delivery failed for ticket %s", ticket_id)
