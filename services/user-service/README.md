@@ -15,8 +15,11 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Open **http://localhost:8001/** (login), or **http://localhost:8001/register/**.
-Registering and logging in without an explicit `next` opens the profile directly.
+For standalone User Service, open
+**http://localhost:8001/login/?next=%2Fprofile%2F** or
+**http://localhost:8001/register/?next=%2Fprofile%2F** to reach the profile.
+The regular login (/login/) redirects to /events/, which belongs to Event Service
+and is available through the shared reverse proxy, not this standalone server.
 Swagger: http://localhost:8001/docs. Readiness: http://localhost:8001/health.
 The local database is started automatically; migrations run before the application.
 The local development database credentials in Compose are not for production.
@@ -63,23 +66,38 @@ For API documentation visit `http://localhost:8001/docs`.
 
 Static responsive Russian pages: `/login/`, `/register/`, `/profile/`.
 Login stores **only the access token** in `sessionStorage.access_token`.
-The default after login is `/profile/`. A safe `next` accepts only `/events/`, `/wallet/`,
-`/wallet/?event_id=10` (positive numeric ID), or `/profile/`.
-Tokens never appear in the URL.
+The default after login is `/events/`. A safe `next` accepts only `/events/`, `/wallet/`,
+`/wallet/?event_id=1` (positive numeric ID), or `/profile/`.
+Missing or invalid `next` falls back to `/events/`. The same `next` is preserved
+between login and registration pages. The refresh token is not stored by the UI;
+tokens never appear in the URL, cookies, or localStorage.
 
 To combine the services, place them under **one origin** with a reverse proxy:
 route /login/, /register/, /profile/, /user-assets/, /users/, /login, /register and /refresh to
 User Service, /wallet/, /tickets and /ui/event/ to Ticket Service, and /events/ to Event Service.
 The reverse proxy belongs to the overall team integration and is not changed here.
+The team's open PR #2 (`feature/project-compose`) defines the common web origin on
+port 8080 by default. After integrating the services, start Compose at the repository
+root and use that origin (for example, http://localhost:8080).
+All services must share the same strong `JWT_SECRET_KEY`. Separate host ports
+8001/8002/8003 are different origins: their sessionStorage is not shared.
 
-### Verify login → buying a ticket
+### Verify login → buying a ticket (through the shared proxy)
 
-1. Open `/register/?next=%2Fwallet%2F%3Fevent_id%3D10` through the shared origin.
-2. Register; the UI logs in and redirects to `/wallet/?event_id=10`.
-3. Check `sessionStorage.access_token` in browser DevTools.
-4. Ticket Service sends the JWT with `Authorization: Bearer ...`, calls User Service
-   `GET /users/{id}`, and continues checkout.
-5. Open `/profile/` and save updated contact information.
+1. Ensure Event Service has an event with ID 1. Open
+   `/login/?next=%2Fwallet%2F%3Fevent_id%3D1` through the shared origin.
+2. Sign in with an existing user; the UI redirects to `/wallet/?event_id=1`.
+3. For a new account, follow the registration link (which preserves `next`),
+   register, and confirm the same wallet redirect.
+4. In DevTools, verify that only the access token is stored by User Service in
+   `sessionStorage.access_token`; no refresh token is stored and no token is in the URL.
+   Ticket Service reads this token, sends it with `Authorization: Bearer ...`,
+   calls User Service `GET /users/{id}`, and continues checkout.
+5. Open `/login/` without `next` and confirm ordinary login directs to `/events/`.
+6. Open `/profile/` and save updated contact information.
+
+Real ticket checkout and event rendering require Ticket Service, Event Service,
+the shared proxy and actual event data; User Service alone does not serve these pages.
 
 ## Tests
 
@@ -107,6 +125,26 @@ python -m playwright install chromium
 python tests/browser_smoke.py
 ```
 
-The test creates a unique test account, registers, signs in, edits and reloads
-the profile, verifies logout and unauthorized redirects, and checks mobile
-layout. It leaves the test account in the local database.
+The browser test runs on a real Chromium at 360px and 1280px. At each width it
+creates a fresh account and checks registration and login with
+`next=/wallet/?event_id=1`, plain login to `/events/`, safe fallback for unsafe
+addresses, the exact access token in sessionStorage and no refresh token, real
+authentication against `GET /users/me`, editable profile, logout and reauthentication.
+The destination HTML documents from Ticket/Event Service and a 401 on
+profile save are simulated. Login requests are forwarded unchanged to the real
+backend, with their responses captured before navigation; all normal User
+Service API requests use the running service. Thus it tests User Service's
+handoff but not actual
+ticket purchasing or Event Service rendering. It leaves the test accounts
+in the disposable local database. Pass `--screenshots-dir <folder>` to capture
+the login, registration, and profile layouts at both widths.
+
+### Verification results (2026-12-20)
+
+- SQLite: 11 passed, 1 skipped (parallel registration requires PostgreSQL).
+- PostgreSQL 16: 12 passed; Alembic upgrade/downgrade/upgrade succeeded.
+- Real Chromium: registration, checkout login, ordinary login, invalid next,
+  access-token handoff, profile editing and logout passed at 360px and 1280px.
+- Ruff: all checks passed.
+- End-to-end purchase and actual Event/Ticket page rendering remain integration
+  checks for the shared proxy.

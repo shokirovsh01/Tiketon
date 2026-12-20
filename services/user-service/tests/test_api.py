@@ -88,6 +88,10 @@ async def test_errors_ownership_and_validation(client):
     )
     assert forbidden.status_code == 403
     assert forbidden.json()["error"]["code"] == "FORBIDDEN"
+    assert (await client.get("/users/me", headers=auth)).json() == first.json()
+    assert (
+        await client.get(f'/users/{second.json()["id"]}', headers=auth)
+    ).json() == second.json()
     missing = await client.get("/users/999999", headers=auth)
     assert missing.status_code == 404
     unauthorized = await client.get("/users/me")
@@ -168,15 +172,14 @@ async def test_admin_updates_target_not_self(client, session_factory):
         "role": "admin",
     }
     for nonexistent in (0, -1, 999999, 2**32):
-        assert (
-            await client.put(
-                f"/users/{nonexistent}",
-                headers=auth,
-                json={
-                    "first_name": "No change",
-                },
-            )
-        ).status_code == 404
+        missing = await client.put(
+            f"/users/{nonexistent}",
+            headers=auth,
+            json={"first_name": "No change"},
+        )
+        assert missing.status_code == 404
+        assert missing.json()["error"]["code"] == "USER_NOT_FOUND"
+    assert (await client.get(f'/users/{target["id"]}', headers=auth)).json() == expected
     assert (await client.get("/users/me", headers=auth)).json() == {
         **admin,
         "role": "admin",
