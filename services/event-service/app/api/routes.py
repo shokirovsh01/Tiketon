@@ -1,0 +1,130 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Path, Query, Response
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import require_admin, require_inventory_access
+from app.db.session import get_db
+from app.models import Event
+from app.schemas import (
+    MAX_INT,
+    EventFilters,
+    EventIn,
+    EventOut,
+    EventPage,
+    TicketsChange,
+    VenueIn,
+    VenueOut,
+    VenuePage,
+)
+from app.services import events, venues
+
+router = APIRouter()
+DB = Annotated[AsyncSession, Depends(get_db)]
+PathId = Annotated[int, Path(ge=1, le=MAX_INT)]
+admin_only = [Depends(require_admin)]
+
+
+@router.get("/events", response_model=EventPage, tags=["events"])
+async def search(filters: Annotated[EventFilters, Query()], db: DB):
+    items, total = await events.search_events(db, filters)
+    return {"items": items, "total": total, "page": filters.page, "size": filters.size}
+
+
+@router.get("/events/{id}", response_model=EventOut, tags=["events"])
+async def read_event(id: PathId, db: DB):
+    return await events.get_event(db, id)
+
+
+@router.post(
+    "/events",
+    response_model=EventOut,
+    status_code=201,
+    dependencies=admin_only,
+    tags=["events"],
+)
+async def create_event(body: EventIn, db: DB):
+    return await events.create_event(db, body)
+
+
+@router.put(
+    "/events/{id}", response_model=EventOut, dependencies=admin_only, tags=["events"]
+)
+async def update_event(id: PathId, body: EventIn, db: DB):
+    return await events.update_event(db, id, body)
+
+
+@router.delete(
+    "/events/{id}", status_code=204, dependencies=admin_only, tags=["events"]
+)
+async def delete_event(id: PathId, db: DB):
+    await events.delete_event(db, id)
+    return Response(status_code=204)
+
+
+@router.patch(
+    "/events/{id}/tickets",
+    response_model=EventOut,
+    dependencies=[Depends(require_inventory_access)],
+    tags=["inventory"],
+)
+async def change_tickets(
+    id: PathId,
+    body: TicketsChange,
+    db: DB,
+    key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key", min_length=1, max_length=128, pattern=r"^[!-~]+$"
+        ),
+    ] = None,
+):
+    return await events.change_tickets(db, id, body.delta, key)
+
+
+@router.get("/venues", response_model=VenuePage, tags=["venues"])
+async def list_venues(
+    db: DB,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
+    size: Annotated[int, Query(ge=1, le=100)] = 20,
+):
+    items, total = await venues.list_venues(db, page, size)
+    return {"items": items, "total": total, "page": page, "size": size}
+
+
+@router.get("/venues/{id}", response_model=VenueOut, tags=["venues"])
+async def read_venue(id: PathId, db: DB):
+    return await venues.get_venue(db, id)
+
+
+@router.post(
+    "/venues",
+    response_model=VenueOut,
+    status_code=201,
+    dependencies=admin_only,
+    tags=["venues"],
+)
+async def create_venue(body: VenueIn, db: DB):
+    return await venues.create_venue(db, body)
+
+
+@router.put(
+    "/venues/{id}", response_model=VenueOut, dependencies=admin_only, tags=["venues"]
+)
+async def update_venue(id: PathId, body: VenueIn, db: DB):
+    return await venues.update_venue(db, id, body)
+
+
+@router.delete(
+    "/venues/{id}", status_code=204, dependencies=admin_only, tags=["venues"]
+)
+async def delete_venue(id: PathId, db: DB):
+    await venues.delete_venue(db, id)
+    return Response(status_code=204)
+
+
+@router.get("/health", tags=["health"])
+async def health(db: DB):
+    await db.execute(select(Event.id).limit(1))
+    return {"status": "ok"}
