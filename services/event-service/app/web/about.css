@@ -12,9 +12,11 @@ section{margin-top:26px}
 .go{display:inline-block;background:var(--blue);color:white;margin-top:14px}
 .hero .go{color:#101526;background:#d6ff68}
 p,aside{line-height:1.6;color:#495775;margin:8px 0;font-size:17px}
-.team{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:20px 0}
-.team div,li,aside{padding:24px;background:white;border-radius:22px}
-.team b{font-size:22px;color:var(--blue)}
+.services{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:20px 0}
+.services div,li,aside{padding:24px;background:white;border-radius:22px}
+.services small{display:block;color:var(--blue);font-weight:bold;letter-spacing:.08em;text-transform:uppercase;margin-bottom:16px}
+.services b{font-size:21px;letter-spacing:-.03em}
+.services p{font-size:16px;margin-bottom:0}
 .source{gap:18px;margin:25px 0}
 .source a,li a{font-weight:bold;color:var(--blue)}
 .source button{overflow-wrap:anywhere;max-width:100%}
@@ -24,7 +26,7 @@ li{counter-increment:steps;position:relative;padding-left:85px;margin-top:14px}
 li:before{content:counter(steps);position:absolute;left:22px;top:22px;background:#edf1ff;color:var(--blue);font-weight:bold;border-radius:50%;width:44px;height:44px;display:grid;place-items:center}
 li h2{margin:4px 0 12px;font-size:21px}
 @media(max-width:700px){
- .team{grid-template-columns:1fr}
+ .services{grid-template-columns:1fr}
  .hero img{display:none}
  .switch a{padding:12px 14px;font-size:14px}
  p{font-size:15px}
