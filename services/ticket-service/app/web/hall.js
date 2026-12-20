@@ -102,6 +102,9 @@ function openHall(event){
   }
   function choose(seat){
     if(!event.available_tickets||busy.has(seat))return
+    if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
+      $('#chair').animate([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:260})
+    }
     selected=seat
     preview=false
     update()
@@ -134,17 +137,19 @@ function openHall(event){
     const keyName='order.'+event.id+'.'+seat
     show(event.title,[date,event.venue_name,seatText(seat)].join(' · '),'Купить за '+price,async()=>{
       try{
+        let issued
         if(demo){
           const tickets=read()
           if(tickets.some(t=>t.event_id===event.id&&t.status==='confirmed'&&t.seat===seat))
             throw Object.assign(Error('Место уже занято'),{code:'SEAT_TAKEN'})
-          save([{id:Date.now(),event_id:event.id,status:'confirmed',price:event.price,seat},...tickets])
+          issued=Date.now()
+          save([{id:issued,event_id:event.id,status:'confirmed',price:event.price,seat},...tickets])
         }else{
           const key=sessionStorage[keyName] ||= crypto.randomUUID()
-          await api('/tickets','POST',{event_id:event.id,seat},key)
+          issued=(await api('/tickets','POST',{event_id:event.id,seat},key)).id
           sessionStorage.removeItem(keyName)
         }
-        location.href=page
+        finishOrder(issued)
       }catch(err){
         if(['SEAT_TAKEN','EVENT_SOLD_OUT'].includes(err.code)){
           if(err.code==='EVENT_SOLD_OUT')event.available_tickets=0

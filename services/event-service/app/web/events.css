@@ -114,3 +114,51 @@ main{padding-top:36px}article{grid-template-columns:1fr;min-height:0}article .po
   .picker span:after{right:12px;width:6px;height:6px}
 }
 @media(max-width:600px){nav:has(a[href="/wallet/admin/"]){height:auto;min-height:66px;flex-wrap:wrap;padding:12px 0}}
+
+.headline{position:relative;display:flex;align-items:center;justify-content:space-between}
+.passes{position:absolute;right:2%;top:39%;width:31%;height:1px;perspective:850px;pointer-events:none;z-index:1}
+.deck{transform-style:preserve-3d;transform:rotateX(var(--rx,13deg)) rotateY(var(--ry,-15deg));transition:transform .55s ease-out}
+.pass{position:absolute;left:11%;width:70%;aspect-ratio:2.48;display:grid;align-content:space-between;padding:5%;font-style:normal;border-radius:13px;overflow:hidden;
+  mask:radial-gradient(circle at 76% 0,transparent 4%,black 4.5%) top/100% 51% no-repeat,radial-gradient(circle at 76% 100%,transparent 4%,black 4.5%) bottom/100% 51% no-repeat}
+.passes{filter:drop-shadow(0 15px 13px #12248924)}
+.pass:before{content:"";position:absolute;left:76%;inset-block:9%;border-left:2px dashed currentColor;opacity:.45}
+.pass i{position:absolute;right:6%;width:11%;top:12%;height:55%;background:repeating-linear-gradient(currentColor 0 1px,transparent 1px 3px,currentColor 3px 6px,transparent 6px 8px,currentColor 8px 10px,transparent 10px 14px)}
+.pass b{font-size:clamp(15px,2.2vw,29px);letter-spacing:-.065em}
+.pass em,.pass span{font:700 clamp(8px,.87vw,11px) Arial;letter-spacing:.11em;text-transform:uppercase}
+.pass span{position:absolute;bottom:14%;right:3%;font-size:9px}
+.back-pass{color:#132035;background:linear-gradient(124deg,#ebffab,#c1fa45);transform:translate(15%,-74%) rotateZ(16deg) translateZ(-14px)}
+.front-pass{color:white;background:radial-gradient(ellipse at 45% 130%,#957aff,transparent 67%),linear-gradient(108deg,#1939ea,#435dff 50%,#1f23b4);transform:translate(-9%,-44%) rotateZ(-12deg) translateZ(12px);box-shadow:inset 0 1px 2px #ffffff94,inset 0 -3px 3px #11138559}
+.front-pass:after{content:"";position:absolute;inset:-80% 20% -20% 33%;border-radius:50%;background:repeating-radial-gradient(ellipse,transparent 0 4px,#ffffff45 4.5px 5px);transform:rotate(32deg);pointer-events:none}
+.front-pass b,.front-pass em{z-index:1;text-shadow:0 1px 5px #1e2eac}
+@media(max-width:850px){.passes{right:4%}.pass span{display:none}}
+@media(max-width:650px){.passes{display:none}}
+@media(prefers-reduced-motion:no-preference){
+  .front-pass{animation:float-pass 6s ease-in-out infinite}
+  .back-pass{animation:float-pass 6s -3s ease-in-out infinite}
+  @keyframes float-pass{50%{translate:0 -7px;rotate:2deg}}
+  .deck{animation:arrive .78s cubic-bezier(.2,.75,.2,1)}
+  @keyframes arrive{from{opacity:0;transform:translateY(25px) rotateX(50deg) rotateY(-48deg)}}
+  .chips button,#days button,.buy{transition:background .22s,color .22s,transform .22s,box-shadow .22s}
+  .chips button:hover,#days button:hover,.buy[href]:hover{transform:translateY(-3px);box-shadow:0 6px 14px #162e7418}
+  .chips button:active,#days button:active,.buy[href]:active{transform:scale(.96)}
+  .card:not(.loading),#event article{animation:unfold .48s cubic-bezier(.2,.74,.19,1) var(--delay,0ms) backwards}
+  @keyframes unfold{from{opacity:0;translate:0 20px;scale:.975}}
+  .card{transition:transform .24s,box-shadow .25s}
+  .card:hover{box-shadow:0 20px 44px #1c339322}
+  .poster strong{transition:transform .45s}
+  .card:hover strong{transform:translateY(-4px) scale(1.035);transform-origin:left}
+  .poster:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 28%,#ffffff2b 48%,transparent 68%);transform:translateX(-110%)}
+  .card:hover .poster:after,#event .poster:after{transform:translateX(110%);transition:transform .8s ease}
+  #event .poster:after{animation:shine 1s ease-out}
+  @keyframes shine{from{transform:translateX(-110%)}}
+}
+@media(prefers-reduced-motion:reduce){.deck{transition:none}}
+@media(max-width:500px){
+  article .foot{flex-wrap:wrap}
+  article .foot b{font-size:24px}
+  article .buy{width:100%;text-align:center}
+}
+@media(prefers-reduced-motion:no-preference){
+  .poster canvas{transition:opacity .3s}
+  .poster canvas.pending{opacity:0}
+}
