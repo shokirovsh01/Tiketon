@@ -15,7 +15,7 @@ from app.main import app, client
 @pytest.mark.skipif(
     not os.getenv("TICKET_TEST_DB"), reason="Requires disposable migrated PostgreSQL"
 )
-async def test_parallel_postgres():
+async def test_parallel_postgres(monkeypatch):
     engine = create_async_engine(os.environ["TICKET_TEST_DB"])
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     changes = []
@@ -78,6 +78,18 @@ async def test_parallel_postgres():
             ids = {r.json()["id"] for r in results if r.status_code == 201}
             assert len(ids) == 1
             tid = ids.pop()
+            # A burst of resend requests must produce one SMTP submission.
+            from unittest.mock import AsyncMock
+            mail = AsyncMock(return_value="accepted")
+            monkeypatch.setattr("app.main.send_confirmation", mail)
+            monkeypatch.setattr(settings, "smtp_host", "mail")
+            replies = await asyncio.gather(
+                *(h.post(f"/tickets/{tid}/email", json={}) for _ in range(8))
+            )
+            assert sorted(r.status_code for r in replies) == [202] + [429] * 7
+            mail.assert_awaited_once()
+            assert (await h.get(f"/tickets/{tid}/email")).json()["state"] == "accepted"
+            monkeypatch.setattr(settings, "smtp_host", "")
             results = await asyncio.gather(
                 *(h.delete(f"/tickets/{tid}") for _ in range(8))
             )

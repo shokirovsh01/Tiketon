@@ -1,11 +1,13 @@
 import asyncio
 import logging
+from email.headerregistry import Address
 from email.message import EmailMessage
 
 import aiosmtplib
 import httpx
 from fastapi import HTTPException
 
+from . import gmail
 from .db import settings
 
 
@@ -69,40 +71,72 @@ async def inventory(http, event_id, token, delta, operation):
     )
 
 
-async def send_confirmation(email, ticket_id, event_id, price, currency, seat=None, document=None):
+def mail_mode():
+    """Never route a Windows Gmail credential to a configurable SMTP host."""
+    if settings.smtp_gmail_account:
+        try:
+            return "gmail" if gmail.app_password(settings.smtp_gmail_account) else "disabled"
+        except (ImportError, OSError, ValueError, RuntimeError):
+            return "disabled"
     if not settings.smtp_host:
-        return
+        return "disabled"
+    if settings.smtp_host.lower() in ("mail", "localhost", "127.0.0.1", "::1"):
+        return "test"
+    return "smtp"
+
+
+async def send_confirmation(email, ticket_id, event_id, price, currency, seat=None, document=None):
+    """Return the handoff result, not a claim that the mail reached the inbox."""
     try:
+        mode = mail_mode()
+        if mode == "disabled":
+            return mode
+        if mode == "gmail":
+            sender = username = gmail.account_name(settings.smtp_gmail_account)
+            password = gmail.app_password(username)
+            hostname, port = gmail.HOST, gmail.PORT
+        else:
+            sender = settings.smtp_from
+            username, password = settings.smtp_user, settings.smtp_password
+            hostname, port = settings.smtp_host, settings.smtp_port
+
+        recipient = Address(addr_spec=email)
+        if not recipient.domain or not recipient.username:
+            raise ValueError("Invalid recipient")
         msg = EmailMessage()
-        msg["From"] = settings.smtp_from
-        msg["To"] = email
-        msg["Subject"] = f"Ticketon · Билет №{ticket_id}"
-        position = " Ряд {}, место {}.".format(*seat.split("-")) if seat else ""
-        msg.set_content(
-            f"Покупка подтверждена. Билет №{ticket_id}, мероприятие №{event_id}.{position} Сумма {price} {currency}."
-        )
+        msg["From"] = Address("Ticketon", addr_spec=sender)
+        msg["To"] = recipient
         if document:
             from .document import ticket_pdf
             lang = document[2]
             subject, body = {
-                "ru": ("Билет", "Ваш билет с QR-кодом в приложенном PDF. Учебная покупка."),
-                "tg": ("Чипта", "Чиптаи шумо бо QR-рамз дар файли PDF аст. Хариди омӯзишӣ."),
-                "en": ("Ticket", "Your QR ticket is attached as a PDF. Training purchase."),
+                "ru": ("Билет", "Ваш билет с QR-кодом во вложении. Покажите его при входе. Не пересылайте свой QR-код другим людям.\n\nУчебная покупка. Деньги не списаны."),
+                "tg": ("Чипта", "Чипта бо QR-рамз дар замима аст. Онро ҳангоми воридшавӣ нишон диҳед. Рамзро ба дигарон нафиристед.\n\nХариди омӯзишӣ. Пул ситонида нашуд."),
+                "en": ("Ticket", "Your QR ticket is attached. Show it at entry. Keep your QR code private.\n\nTraining purchase. No payment was taken."),
             }[lang]
-            msg.replace_header("Subject", f"Ticketon · {subject} №{ticket_id}")
-            msg.set_content(f"{body} {price} {currency}")
+            msg["Subject"] = f"Ticketon · {subject} №{ticket_id}"
+            msg.set_content(f"{body}\n{price} {currency}")
             msg.add_attachment(await asyncio.to_thread(ticket_pdf, *document),
                                maintype="application", subtype="pdf",
                                filename=f"ticketon-{ticket_id}.pdf")
-        await aiosmtplib.send(
-            msg,
-            hostname=settings.smtp_host,
-            port=settings.smtp_port,
-            username=settings.smtp_user or None,
-            password=settings.smtp_password or None,
-            use_tls=settings.smtp_port == 465,
-            start_tls=True if settings.smtp_user and settings.smtp_port != 465 else None,
-            timeout=8,
+        else:
+            msg["Subject"] = f"Ticketon · Билет №{ticket_id}"
+            position = " Ряд {}, место {}.".format(*seat.split("-")) if seat else ""
+            msg.set_content(
+                f"Покупка подтверждена. Билет №{ticket_id}, мероприятие №{event_id}.{position} Сумма {price} {currency}."
+            )
+        refused, _ = await aiosmtplib.send(
+            msg, recipients=[recipient.addr_spec],
+            hostname=hostname, port=port,
+            username=username or None, password=password or None,
+            use_tls=port == 465,
+            start_tls=True if username and port != 465 else None,
+            validate_certs=True, timeout=12,
         )
-    except Exception:
-        logging.exception("Email delivery failed for ticket %s", ticket_id)
+        if refused:
+            return "failed"
+        return "test" if mode == "test" else "accepted"
+    except Exception as exc:
+        # SMTP errors can include addresses or parts of an authentication exchange.
+        logging.warning("Ticket %s email failed (%s)", ticket_id, type(exc).__name__)
+        return "failed"

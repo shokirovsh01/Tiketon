@@ -20,7 +20,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException as HTTPError
 
-from .clients import client, inventory, request, send_confirmation
+from .clients import client, inventory, mail_mode, request, send_confirmation
+from .delivery import claim, delivery_status, finish_attempt
 from .db import Ticket, get_db, settings
 
 app = FastAPI(title="Ticketon · Ticket Service")
@@ -36,6 +37,8 @@ app.mount(
     name="wallet",
 )
 messages = {
+    "MAIL_DISABLED": "Отправка писем не настроена. Скачайте PDF.",
+    "MAIL_LIMIT": "Повторите отправку позже. Билет доступен в PDF.",
     "HOLD_EXPIRED": "Бронь истекла. Выберите место заново.",
     "INVALID_PASS": "QR-код недействителен или билет отменён.",
     "ALREADY_USED": "Этот билет уже использован.",
@@ -353,18 +356,59 @@ async def purchase(
 
 async def complete(db, http, token, ticket, user, tasks, lang):
     await change_inventory(db, http, token, ticket, -1)
-    info = await event_summary(http, ticket, token) if settings.smtp_host else ""
-    tasks.add_task(
-        send_confirmation,
-        user["email"],
-        ticket.id,
-        ticket.event_id,
-        ticket.price,
-        ticket.currency or "TJS",
-        ticket.seat,
-        document=(ticket, pass_code(ticket), lang, info),
-    )
+    if mail_mode() != "disabled":
+        # Meet the purchase contract even if email submission is unavailable.
+        await queue_confirmation(db, http, ticket, user["email"], token, lang, tasks, automatic=True)
     return ticket
+
+
+async def queue_confirmation(db, http, ticket, email, token, lang, tasks, automatic=False):
+    attempt_id = await claim(db, ticket)
+    if attempt_id is None:
+        if automatic:
+            return
+        raise HTTPException(429, "MAIL_LIMIT")
+    info = await event_summary(http, ticket, token)
+    tasks.add_task(deliver, db.bind, attempt_id, ticket, email, info, lang)
+
+
+async def deliver(bind, attempt_id, ticket, email, info, lang):
+    # A background task must not reuse the request's database session or client.
+    async with AsyncSession(bind) as db:
+        state = await db.scalar(select(Ticket.status).where(Ticket.id == ticket.id))
+    result = "cancelled"
+    if state == "confirmed":
+        result = await send_confirmation(
+            email, ticket.id, ticket.event_id, ticket.price, ticket.currency or "TJS",
+            ticket.seat, document=(ticket, pass_code(ticket), lang, info),
+        )
+    await finish_attempt(bind, attempt_id, result)
+
+
+@app.get("/tickets/{id}/email")
+async def email_status(id: Identifier, auth=Depends(identity), db: AsyncSession = Depends(get_db)):
+    ticket = await find_ticket(db, auth[0], id)
+    if ticket.status != "confirmed":
+        raise HTTPException(409, "INVALID_PASS")
+    return JSONResponse(await delivery_status(db, ticket), headers={"Cache-Control": "no-store"})
+
+
+@app.post("/tickets/{id}/email", status_code=202)
+async def resend(id: Identifier, tasks: BackgroundTasks, lang: Language = "ru",
+                 auth=Depends(identity), db: AsyncSession = Depends(get_db),
+                 http: httpx.AsyncClient = Depends(client)):
+    uid, token = auth
+    ticket = await find_ticket(db, uid, id)
+    if ticket.status != "confirmed":
+        raise HTTPException(409, "INVALID_PASS")
+    if mail_mode() == "disabled":
+        raise HTTPException(503, "MAIL_DISABLED")
+    # Recipients can only come from User Service. Never forward to a form address.
+    user = await request(http, "GET", f"{settings.user_service_url}/users/{uid}", token)
+    if user.get("id") != uid or not isinstance(user.get("email"), str):
+        raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
+    await queue_confirmation(db, http, ticket, user["email"], token, lang, tasks)
+    return {"state": "sending", "retry_after": 60}
 
 
 @app.post("/tickets/{id}/demo-pay", response_model=Receipt)
@@ -399,7 +443,7 @@ async def release(id: Identifier, auth=Depends(identity), db: AsyncSession = Dep
 
 def pass_code(ticket):
     data = f"ticketon:entry:v1:{ticket.id}:{ticket.user_id}:{ticket.event_id}:{ticket.created_at}"
-    signature = hmac.digest(settings.jwt_secret_key.encode(), data.encode(), "sha256").hex()
+    signature = hmac.digest((settings.ticket_qr_secret or settings.jwt_secret_key).encode(), data.encode(), "sha256").hex()
     return f"TK1.{ticket.id}.{signature}"
 
 
@@ -561,5 +605,6 @@ async def services(auth=Depends(identity), db: AsyncSession = Depends(get_db),
 
     data = await asyncio.gather(probe("user", settings.user_service_url),
                                 probe("event", settings.event_service_url), probe("ticket"))
-    return JSONResponse({"services": data, "smtp": bool(settings.smtp_host)},
+    mode = mail_mode()
+    return JSONResponse({"services": data, "smtp": mode != "disabled", "smtp_mode": mode},
                         headers={"Cache-Control": "no-store"})

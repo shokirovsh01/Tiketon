@@ -2,7 +2,21 @@
 const lang=['en','tg'].includes(localStorage.getItem('ticketon.lang'))?localStorage.getItem('ticketon.lang'):'ru'
 document.documentElement.lang=lang
 window.ticketLocale={ru:'ru-RU',en:'en-US',tg:'tg-TJ'}[lang]
-const lines=`TICKETON / АККАУНТ|TICKETON / ACCOUNT|TICKETON / ҲИСОБ
+const lines=`Почта отключена. Скачайте PDF.|Email is disabled. Download the PDF.|Почта хомӯш аст. PDF-ро боргирӣ кунед.
+PDF можно отправить на почту из профиля.|Send a PDF to your profile email.|PDF-ро ба почтаи электронии профил фиристода метавонед.
+Отправляем PDF на вашу почту…|Sending your PDF by email…|PDF ба почтаи шумо фиристода мешавад…
+Почтовый сервер принял PDF. Проверьте почту и спам.|Mail server accepted the PDF. Check your inbox and spam.|Сервери почта PDF-ро қабул кард. Почта ва спамро санҷед.
+Не удалось отправить письмо. Ваш билет сохранён.|Email failed. Your ticket is saved.|Паём фиристода нашуд. Чиптаи шумо нигоҳ дошта шуд.
+Отправка не подтверждена. Проверьте почту.|Sending is unconfirmed. Check your email.|Фиристодан тасдиқ нашуд. Почтаро санҷед.
+Письмо принято тестовым сервером.|Message accepted by the test server.|Паёмро сервери санҷишӣ қабул кард.
+Отправить на почту|Send by email|Ба почта фиристодан
+Отправить повторно|Send again|Дубора фиристодан
+Не удалось проверить отправку.|Could not check email status.|Ҳолати паём санҷида нашуд.
+Повторите отправку позже. Билет доступен в PDF.|Try again later. Your PDF is available.|Баъдтар такрор кунед. PDF дастрас аст.
+Отправка писем не настроена. Скачайте PDF.|Email unavailable. Download the PDF.|Почта дастнорас аст. PDF-ро боргирӣ кунед.
+SMTP · тест|SMTP · test|SMTP · санҷиш
+SMTP отключён|SMTP off|SMTP хомӯш
+TICKETON / АККАУНТ|TICKETON / ACCOUNT|TICKETON / ҲИСОБ
 TICKETON / РЕГИСТРАЦИЯ|TICKETON / REGISTER|TICKETON / САБТИ НОМ
 TICKETON / ЛИЧНЫЙ КАБИНЕТ|TICKETON / PROFILE|TICKETON / ҲИСОБИ ШАХСӢ
 Душанбе|Dushanbe|Душанбе
@@ -26,7 +40,7 @@ TICKETON / ЛИЧНЫЙ КАБИНЕТ|TICKETON / PROFILE|TICKETON / ҲИСОБ�
 Готовим QR-код…|Preparing QR…|Омодасозии QR…
 Выберите другое место|Pick another seat|Ҷойи дигарро интихоб кунед
 Учебная версия.|Training version.|Нусхаи омӯзишӣ.
-Деньги не списываются. Билеты не дают права на вход или поездку. Используй вымышленные данные и отдельный пароль.|No charge. Tickets are not valid for entry or travel. Use fictional details and a separate password.|Пул ситонида намешавад. Чипта барои воридшавӣ ё сафар эътибор надорад. Маълумоти тахайюлӣ ва рамзи алоҳидаро истифода баред.
+Деньги не списываются. Билеты не дают права на вход или поездку. Для получения PDF укажи свою почту и придумай отдельный пароль для Ticketon.|No charge. Tickets are not valid for entry or travel. Use your own email for the PDF and a separate password for Ticketon.|Пул ситонида намешавад. Чипта барои воридшавӣ ё сафар эътибор надорад. Барои PDF почтаи худро ворид кунед ва барои Ticketon рамзи алоҳида созед.
 Выберите концерт, спектакль или рейс в одной афише. Перед покупкой загляните в 3D-зал, посмотрите на сцену из своего ряда или оцените вид из иллюминатора.|Find concerts, shows and flights in one place. Preview the stage or the window view in 3D before buying.|Консерт, намоиш ё парвозро интихоб кунед. Пеш аз харид саҳна ё манзараи тирезаро дар 3D бубинед.
 Три сервиса на FastAPI обмениваются данными по HTTP. У каждого своя база PostgreSQL.|Three FastAPI services communicate via HTTP. Each has its own PostgreSQL database.|Се хидмати FastAPI тавассути HTTP маълумот мубодила мекунанд. Ҳар кадом пойгоҳи PostgreSQL дорад.
 Сервис проверяет данные при входе и выдаёт токен. По нему система определяет, кому принадлежит билет.|The service verifies sign-in details and issues a token to identify the ticket holder.|Хидмат маълумоти вурудро месанҷад ва барои муайян кардани соҳиби чипта токен медиҳад.
@@ -55,7 +69,9 @@ QR-код недействителен или билет отменён.|Invalid
 Для камеры нужен HTTPS или localhost и разрешение браузера. Можно выбрать фото.|Camera requires HTTPS or localhost and browser permission. You can select a photo instead.|Барои камера HTTPS ё localhost ва иҷозати браузер лозим аст. Метавонед акс интихоб кунед.
 Загружаем статистику…|Loading statistics…|Омор бор мешавад…
 Потяните, чтобы повернуть самолёт|Drag to rotate|Барои гардондан кашед
-Учебная версия. Используйте вымышленные данные и отдельный пароль.|Training version. Use fictional data and a separate password.|Нусхаи омӯзишӣ. Маълумоти тахайюлӣ ва рамзи алоҳида истифода баред.
+Учебная версия. Для получения билета укажите свою почту и придумайте отдельный пароль.|Training site. Use your own email to receive the ticket and choose a separate password.|Нусхаи омӯзишӣ. Барои гирифтани чипта почтаи худро ворид кунед ва рамзи алоҳида созед.
+После покупки PDF с QR-кодом отправляется на почту из профиля.|After purchase, the QR ticket PDF is sent to your profile email.|Пас аз харид PDF бо QR-рамз ба почтаи профили шумо фиристода мешавад.
+Учебная версия. Используйте отдельный пароль для Ticketon.|Training site. Use a separate password for Ticketon.|Нусхаи омӯзишӣ. Барои Ticketon рамзи алоҳида истифода баред.
 Афиша|Explore|Афиша
 АФИША|EXPLORE|АФИША
 Мои билеты|My tickets|Чиптаҳои ман

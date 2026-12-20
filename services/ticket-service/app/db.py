@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import DateTime, Index, Numeric, String, func, text
+from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, func, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -18,7 +18,9 @@ class Settings(BaseSettings):
     smtp_host: str = ""
     smtp_port: int = 2525
     smtp_user: str = ""
-    smtp_password: str = ""
+    smtp_password: str = Field(default="", repr=False)
+    smtp_gmail_account: str = ""
+    ticket_qr_secret: str = Field(default="", repr=False)
     smtp_from: str = "tickets@example.com"
 
 
@@ -55,6 +57,15 @@ class Ticket(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class MailAttempt(Base):
+    """Delivery state only. No email addresses, credentials, QR values or PDFs."""
+    __tablename__ = "ticket_mail_attempts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"), index=True)
+    state: Mapped[str] = mapped_column(String(16), default="sending")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 async def get_db():

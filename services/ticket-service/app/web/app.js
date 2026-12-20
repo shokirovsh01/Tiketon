@@ -149,6 +149,7 @@ async function card(ticket,version){
             finally{download.disabled=false}
           }
           target.append(hint,download)
+          ticketEmail(target,t.id)
         }
       }else{
         const storageKey='order.'+id
@@ -217,3 +218,55 @@ document.querySelectorAll('#tabs button').forEach((btn,i)=>btn.onclick=()=>{
 })
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 render()
+
+
+// The server always obtains the address from the authenticated buyer's profile.
+function ticketEmail(target,id){
+  const path='/tickets/'+id+'/email'
+  const area=document.createElement('div')
+  area.className='delivery'
+  const status=document.createElement('small')
+  status.setAttribute('role','status')
+  const button=document.createElement('button')
+  button.hidden=true
+  area.append(status,button)
+  target.append(area)
+  let timer
+  const labels={
+    disabled:'Почта отключена. Скачайте PDF.',
+    available:'PDF можно отправить на почту из профиля.',
+    sending:'Отправляем PDF на вашу почту…',
+    accepted:'Почтовый сервер принял PDF. Проверьте почту и спам.',
+    failed:'Не удалось отправить письмо. Ваш билет сохранён.',
+    unknown:'Отправка не подтверждена. Проверьте почту.',
+    test:'Письмо принято тестовым сервером.'
+  }
+  function display({state,retry_after}){
+    if(!target.isConnected||!dialog.open)return
+    clearTimeout(timer)
+    area.dataset.state=state
+    status.textContent=labels[state]||labels.unknown
+    button.hidden=state==='disabled'||state==='sending'
+    button.textContent=state==='available'?'Отправить на почту':'Отправить повторно'
+    button.disabled=retry_after>0
+    if(state==='sending')timer=setTimeout(refresh,1800)
+    else if(retry_after>0)timer=setTimeout(()=>{button.disabled=false},retry_after*1000)
+  }
+  async function refresh(){
+    if(!target.isConnected||!dialog.open)return
+    try{display(await api(path))}
+    catch{status.textContent='Не удалось проверить отправку.'}
+  }
+  button.onclick=async()=>{
+    clearTimeout(timer)
+    button.disabled=true
+    try{
+      display(await api(path+'?lang='+document.documentElement.lang,'POST',{}))
+    }catch(e){
+      status.textContent=e.message
+      timer=setTimeout(refresh,60000)
+    }
+  }
+  dialog.addEventListener('close',()=>clearTimeout(timer),{once:true})
+  refresh()
+}

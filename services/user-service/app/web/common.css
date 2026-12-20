@@ -8,3 +8,5 @@
   .help-nav{order:5;width:100%;font-size:14px;justify-content:center;padding:10px 0 1px;border-top:1px solid #e6eaf4}
   .booking nav:has(.help-nav){padding:0;flex-wrap:nowrap;min-height:0}
 }
+
+.account-page .mail-note{font:500 14px/1.45 Arial,sans-serif;color:#2946be;margin:0 0 18px;max-width:620px}

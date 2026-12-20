@@ -119,7 +119,8 @@ async def api():
 
 async def test_flow(api, monkeypatch):
     local, calls = api
-    mail = AsyncMock()
+    monkeypatch.setattr(settings, "smtp_host", "mail")
+    mail = AsyncMock(return_value="test")
     monkeypatch.setattr("app.main.send_confirmation", mail)
     first = await local.post("/tickets", json={"event_id": 1})
     assert first.status_code == 201
@@ -407,3 +408,89 @@ async def test_pdf_and_monitor(api, monkeypatch):
     assert {r["service"]:r["ok"] for r in report["services"]} == {
         "user":False, "event":False, "ticket":True
     }
+
+
+async def test_email_lifecycle(api, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import update
+    from app.db import MailAttempt, sessions
+
+    local, calls = api
+    smtp = AsyncMock(return_value=({}, "queued"))
+    monkeypatch.setattr("aiosmtplib.send", smtp)
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(settings, "smtp_port", 587)
+    monkeypatch.setattr(settings, "smtp_user", "service@example.org")
+    monkeypatch.setattr(settings, "smtp_password", "test-only")
+    seat = {"event_id": 11, "seat": "1-1"}
+    held = (await local.post("/tickets?hold=true", json=seat)).json()
+    path = f"/tickets/{held['id']}"
+    assert not smtp.called
+    assert (await local.post(path + "/email")).status_code == 404
+    for _ in range(2):
+        assert (await local.post(path + "/demo-pay?lang=tg")).status_code == 200
+    smtp.assert_awaited_once()
+    message = smtp.await_args.args[0]
+    assert "Чипта" in message["Subject"]
+    assert next(message.iter_attachments()).get_payload(decode=True).startswith(b"%PDF-")
+    assert smtp.await_args.kwargs["start_tls"] is True
+    assert smtp.await_args.kwargs["recipients"] == ["test@example.com"]
+    assert (await local.get(path + "/email")).json()["state"] == "accepted"
+    assert (await local.post(path + "/email")).status_code == 429
+    other = {"Authorization": token(2)}
+    for method in ("GET", "POST"):
+        assert (await local.request(method, path + "/email", headers=other)).status_code == 404
+    async with sessions.begin() as db:
+        await db.execute(update(MailAttempt).values(
+            requested_at=datetime.now(timezone.utc) - timedelta(minutes=2)
+        ))
+    resend = await local.post(path + "/email?lang=en", json={"email":"other@example.com"})
+    assert resend.status_code == 202
+    assert smtp.await_args.kwargs["recipients"] == ["test@example.com"]
+    assert "Ticket №" in smtp.await_args.args[0]["Subject"]
+    assert smtp.await_count == 2
+    assert len([call for call in calls if call.method == "PATCH"]) == 1
+    assert (await local.delete(path)).status_code == 200
+    assert (await local.post(path + "/email")).status_code == 409
+    assert smtp.await_count == 2
+
+
+async def test_gmail_handoff_and_rejection(api, monkeypatch, caplog):
+    from app import gmail
+    local, _ = api
+    monkeypatch.setattr(settings, "smtp_gmail_account", "tester@gmail.com")
+    monkeypatch.setattr(settings, "smtp_host", "ignored.example.org")
+    monkeypatch.setattr(gmail, "app_password", lambda _: "test-only-fake")
+    smtp = AsyncMock(side_effect=TimeoutError("test-only-fake"))
+    monkeypatch.setattr("aiosmtplib.send", smtp)
+    result = await local.post("/tickets", json={"event_id": 1})
+    assert result.status_code == 201
+    options = smtp.await_args.kwargs
+    assert options["hostname"] == "smtp.gmail.com"
+    assert options["port"] == 465 and options["use_tls"] and options["validate_certs"]
+    assert options["username"] == "tester@gmail.com"
+    assert options["recipients"] == ["test@example.com"]
+    assert "test-only-fake" not in caplog.text
+    path = f"/tickets/{result.json()['id']}"
+    assert (await local.get(path + "/email")).json()["state"] == "failed"
+    assert (await local.get(path + "/pdf")).content.startswith(b"%PDF-")
+    assert (await local.get(path + "/qr")).status_code == 200
+    assert (await local.get(path)).json()["status"] == "confirmed"
+
+
+async def test_missing_gmail_never_falls_back(api, monkeypatch):
+    from app import gmail
+    local, _ = api
+    monkeypatch.setattr(settings, "smtp_gmail_account", "tester@gmail.com")
+    monkeypatch.setattr(settings, "smtp_host", "mail")
+    def unavailable(_):
+        raise RuntimeError("unavailable")
+    monkeypatch.setattr(gmail, "app_password", unavailable)
+    smtp = AsyncMock()
+    monkeypatch.setattr("aiosmtplib.send", smtp)
+    result = await local.post("/tickets", json={"event_id": 1})
+    assert result.status_code == 201
+    path = f"/tickets/{result.json()['id']}/email"
+    assert (await local.get(path)).json()["state"] == "disabled"
+    assert (await local.post(path)).status_code == 503
+    smtp.assert_not_called()

@@ -337,7 +337,11 @@ async function monitor(){
       tile.append(title,state,document.createTextNode(' '+check.ms+' ms'))
       host.append(tile)
     }
-    $('#checked').textContent=(data.smtp?'SMTP настроен':'SMTP отключён')+' · '+new Date().toLocaleTimeString(window.ticketLocale)
+    const modes={gmail:'Gmail SMTP',test:'SMTP · тест',smtp:'SMTP',disabled:'SMTP отключён'}
+    $('#checked').replaceChildren()
+    const label=document.createElement('span')
+    label.textContent=modes[data.smtp_mode]||'SMTP отключён'
+    $('#checked').append(label,' · '+new Date().toLocaleTimeString(window.ticketLocale))
   }catch{
     host.replaceChildren()
     $('#checked').textContent='Мониторинг недоступен'

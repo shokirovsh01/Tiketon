@@ -94,3 +94,12 @@ article.issued{outline:2px solid #27ba85;outline-offset:3px}
 
 #tabs{flex-wrap:wrap;max-width:100%}
 @media(max-width:520px){#tabs button{padding:10px 7px;font-size:12px}}
+
+.delivery{border-top:1px solid #e2e6f4;margin-top:16px;padding-top:12px}
+.delivery small{line-height:1.4}
+.delivery[data-state=accepted] small{color:#066447}
+.delivery[data-state=failed] small{color:#9e2a43}
+#detail .delivery button{color:#2441cb;background:#eef1ff;padding:9px 14px;margin-top:8px;font-size:14px}
+#detail .delivery button:disabled{opacity:.55;cursor:default}
+#detail .delivery button[hidden]{display:none}
+@media(max-height:760px){.boarding svg{width:min(100%,210px)}dialog{padding:20px}}
