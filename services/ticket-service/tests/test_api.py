@@ -346,3 +346,42 @@ async def test_admin_stats(api):
         "status"
     ] == "cancelled"
     assert (await local.get(path + "?days=0", headers=admin)).status_code == 422
+
+async def test_exam(api):
+    local, calls = api
+    seat = {"event_id": 11, "seat": "1-1"}
+    admin = {"Authorization": token(2)}
+    path = "/tickets/admin/check-in"
+    hold = (await local.post("/tickets?hold=true", json=seat)).json()
+    assert hold["status"] == "held" and 590 <= hold["seconds"] <= 600
+    assert (await local.get("/tickets")).json() == []
+    assert (await local.post("/tickets", json=seat, headers={"Idempotency-Key": "other"})).status_code == 409
+    base = f"/tickets/{hold['id']}"
+    assert (await local.get(base + "/qr")).status_code == 404
+    assert (await local.post(base + "/demo-pay", headers={"Idempotency-Key": "wrong"})).status_code == 409
+    for _ in range(2):
+        assert (await local.post(base + "/demo-pay")).json()["status"] == "confirmed"
+    assert len([r for r in calls if r.method == "PATCH"]) == 1
+    data = (await local.get(base + "/qr")).json()
+    assert (await local.post(path, json=data)).status_code == 403
+    fake = {"code": data["code"][:-1] + ("0" if data["code"][-1] != "0" else "1")}
+    assert (await local.post(path, headers=admin, json=fake)).status_code == 400
+    assert (await local.post(path, headers=admin, json=data)).json()["status"] == "used"
+    assert (await local.post(path, headers=admin, json=data)).status_code == 409
+    assert (await local.delete(base)).status_code == 409
+    row, = (await local.get("/tickets/admin/stats", headers=admin)).json()["rows"]
+    assert (row["status"], row["amount"], row["count"]) == ("used", "100.00", 1)
+
+
+async def test_hold_release_and_expiry(api, monkeypatch):
+    from datetime import timedelta
+    local, _ = api
+    seat = {"event_id": 11, "seat": "1-1"}
+    url = "/tickets?hold=true"
+    hold = (await local.post(url, json=seat)).json()
+    await local.delete(f"/tickets/{hold['id']}/hold")
+    hold = (await local.post(url, json=seat)).json()
+    monkeypatch.setattr("app.main.HOLD_TIME", timedelta(seconds=-1))
+    assert (await local.post(f"/tickets/{hold['id']}/demo-pay")).status_code == 409
+    assert "1-1" not in (await local.get("/ui/event/11")).json()["blocked_seats"]
+    assert (await local.post("/tickets", json=seat)).status_code == 201

@@ -1,3 +1,4 @@
+import hmac
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -11,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException as HTTPError
@@ -32,6 +33,9 @@ app.mount(
     name="wallet",
 )
 messages = {
+    "HOLD_EXPIRED": "Бронь истекла. Выберите место заново.",
+    "INVALID_PASS": "QR-код недействителен или билет отменён.",
+    "ALREADY_USED": "Этот билет уже использован.",
     "INVALID_TOKEN": "Войдите с действующим токеном",
     "INVALID_REQUEST": "Проверьте параметры запроса",
     "TICKET_NOT_FOUND": "Билет не найден",
@@ -117,10 +121,30 @@ class Receipt(BaseModel):
     id: int
     user_id: int
     event_id: int
-    status: Literal["confirmed", "cancelled"]
+    status: Literal["confirmed", "cancelled", "used"]
     price: Decimal
     idempotency_key: str | None
     created_at: datetime
+
+
+HOLD_TIME = timedelta(minutes=10)
+
+
+class Reservation(BaseModel):
+    id: int
+    status: Literal["held"]
+    seconds: int
+    price: Decimal
+
+
+def remaining(ticket):
+    start = ticket.created_at.replace(tzinfo=timezone.utc)
+    return (start + HOLD_TIME - datetime.now(timezone.utc)).total_seconds()
+
+
+def reservation(ticket):
+    return Reservation(id=ticket.id, status="held", seconds=max(0, int(remaining(ticket))),
+                       price=ticket.price)
 
 
 def seat_layout(event):
@@ -141,7 +165,7 @@ def seat_layout(event):
 
 def owned(uid):
     return select(Ticket).where(
-        Ticket.user_id == uid, Ticket.status.in_(["confirmed", "cancelled"])
+        Ticket.user_id == uid, Ticket.status.in_(["confirmed", "cancelled", "used"])
     )
 
 
@@ -161,7 +185,9 @@ async def replay(db, key, uid, event_id, seat):
         or existing.seat != seat
     ):
         raise HTTPException(409, "KEY_CONFLICT")
-    if existing and existing.status not in ("confirmed", "cancelled"):
+    if existing and existing.status == "held":
+        return reservation(existing)
+    if existing and existing.status not in ("confirmed", "cancelled", "used"):
         raise HTTPException(409, "INVENTORY_PENDING")
     return existing
 
@@ -198,9 +224,16 @@ async def event_info(
         http, "GET", f"{settings.event_service_url}/events/{id}", auth[1]
     )
     if seat_layout(event)[0]:
+        # The buyer can reopen a held seat after refreshing the page.
+        own = await db.scalars(select(Ticket).where(
+            Ticket.event_id == id, Ticket.user_id == auth[0], Ticket.status == "held",
+            Ticket.created_at > datetime.now(timezone.utc) - HOLD_TIME,
+        ))
+        event["my_holds"] = {t.seat: t.idempotency_key for t in own}
         taken = await db.scalars(
             select(Ticket.seat).where(
                 Ticket.event_id == id,
+                (Ticket.status != "held") | (Ticket.created_at > datetime.now(timezone.utc) - HOLD_TIME),
                 Ticket.status != "cancelled",
                 Ticket.seat.is_not(None),
             )
@@ -211,10 +244,11 @@ async def event_info(
     return event
 
 
-@app.post("/tickets", response_model=Receipt, status_code=201)
+@app.post("/tickets", response_model=Receipt | Reservation, status_code=201)
 async def purchase(
     body: Purchase,
     tasks: BackgroundTasks,
+    hold: bool = False,
     auth=Depends(identity),
     key: str | None = Header(
         None, alias="Idempotency-Key", min_length=1, max_length=128, pattern=r"^\S+$"
@@ -224,6 +258,13 @@ async def purchase(
 ):
     uid, token = auth
     eid = body.event_id
+    if hold and (not body.seat or not key):
+        raise HTTPException(422, "INVALID_REQUEST")
+    if body.seat:
+        await db.execute(delete(Ticket).where(
+            Ticket.event_id == eid, Ticket.seat == body.seat, Ticket.status == "held",
+            Ticket.created_at <= datetime.now(timezone.utc) - HOLD_TIME,
+        ))
     if key and (existing := await replay(db, key, uid, eid, body.seat)):
         return existing
     user = await request(http, "GET", f"{settings.user_service_url}/users/{uid}", token)
@@ -277,6 +318,9 @@ async def purchase(
         event_title=event.get("title"),
         idempotency_key=key,
     )
+    if hold:
+        ticket.status = "held"
+        ticket.created_at = datetime.now(timezone.utc)
     db.add(ticket)
     # Acquire the unique key before making any change in Event Service.
     try:
@@ -294,17 +338,97 @@ async def purchase(
         ):
             raise HTTPException(409, "SEAT_TAKEN")
         raise
+    if hold:
+        await db.commit()
+        return reservation(ticket)
+    return await complete(db, http, token, ticket, user, tasks)
+
+
+async def complete(db, http, token, ticket, user, tasks):
     await change_inventory(db, http, token, ticket, -1)
     tasks.add_task(
         send_confirmation,
         user["email"],
         ticket.id,
-        eid,
+        ticket.event_id,
         ticket.price,
-        event.get("currency", "TJS"),
+        ticket.currency or "TJS",
         ticket.seat,
     )
     return ticket
+
+
+@app.post("/tickets/{id}/demo-pay", response_model=Receipt)
+async def pay(id: Identifier, tasks: BackgroundTasks, auth=Depends(identity),
+              key: str = Header(alias="Idempotency-Key"),
+              db: AsyncSession = Depends(get_db), http: httpx.AsyncClient = Depends(client)):
+    uid, token = auth
+    user = await request(http, "GET", f"{settings.user_service_url}/users/{uid}", token)
+    if user.get("id") != uid or not isinstance(user.get("email"), str):
+        raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
+    ticket = await db.scalar(select(Ticket).where(
+        Ticket.id == id, Ticket.user_id == uid, Ticket.idempotency_key == key
+    ).with_for_update())
+    if ticket and ticket.status in ("confirmed", "used"):
+        return ticket
+    if ticket and ticket.status == "reserving":
+        raise HTTPException(409, "INVENTORY_PENDING")
+    if not ticket or ticket.status != "held" or remaining(ticket) <= 0:
+        raise HTTPException(409, "HOLD_EXPIRED")
+    ticket.created_at = datetime.now(timezone.utc)
+    return await complete(db, http, token, ticket, user, tasks)
+
+
+@app.delete("/tickets/{id}/hold")
+async def release(id: Identifier, auth=Depends(identity), db: AsyncSession = Depends(get_db)):
+    await db.execute(delete(Ticket).where(
+        Ticket.id == id, Ticket.user_id == auth[0], Ticket.status == "held"
+    ))
+    await db.commit()
+    return {"status": "released"}
+
+
+def pass_code(ticket):
+    data = f"ticketon:entry:v1:{ticket.id}:{ticket.user_id}:{ticket.event_id}:{ticket.created_at}"
+    signature = hmac.digest(settings.jwt_secret_key.encode(), data.encode(), "sha256").hex()
+    return f"TK1.{ticket.id}.{signature}"
+
+
+@app.get("/tickets/{id}/qr")
+async def qr(id: Identifier, auth=Depends(identity), db: AsyncSession = Depends(get_db)):
+    ticket = await find_ticket(db, auth[0], id)
+    if ticket.status != "confirmed":
+        raise HTTPException(409, "INVALID_PASS")
+    return JSONResponse({"code": pass_code(ticket)}, headers={"Cache-Control": "no-store"})
+
+
+class Scan(BaseModel):
+    code: str = Field(pattern=r"^TK1\.[1-9][0-9]{0,9}\.[a-f0-9]{64}$")
+
+
+async def require_admin(http, auth):
+    user = await request(http, "GET", f"{settings.user_service_url}/users/me", auth[1])
+    if user.get("id") != auth[0] or user.get("role") != "admin":
+        raise HTTPException(403, "FORBIDDEN")
+
+
+@app.post("/tickets/admin/check-in")
+async def check_in(body: Scan, auth=Depends(identity), db: AsyncSession = Depends(get_db),
+                   http: httpx.AsyncClient = Depends(client)):
+    await require_admin(http, auth)
+    tid = int(body.code.split(".")[1])
+    if tid > 2147483647:
+        raise HTTPException(400, "INVALID_PASS")
+    ticket = await db.scalar(select(Ticket).where(Ticket.id == tid).with_for_update())
+    if not ticket or not hmac.compare_digest(pass_code(ticket), body.code):
+        raise HTTPException(400, "INVALID_PASS")
+    if ticket.status == "used":
+        raise HTTPException(409, "ALREADY_USED")
+    if ticket.status != "confirmed":
+        raise HTTPException(409, "INVALID_PASS")
+    ticket.status = "used"
+    await db.commit()
+    return {"id": tid, "title": ticket.event_title, "seat": ticket.seat, "status": "used"}
 
 
 @app.get("/tickets", response_model=list[Receipt])
@@ -333,6 +457,8 @@ async def cancel(
     )
     if ticket is None:
         raise HTTPException(404, "TICKET_NOT_FOUND")
+    if ticket.status == "used":
+        raise HTTPException(409, "ALREADY_USED")
     if ticket.status not in ("confirmed", "cancelled"):
         raise HTTPException(409, "INVENTORY_PENDING")
     if ticket.status == "confirmed":
@@ -347,9 +473,7 @@ async def statistics(
     http: httpx.AsyncClient = Depends(client),
     db: AsyncSession = Depends(get_db),
 ):
-    user = await request(http, "GET", f"{settings.user_service_url}/users/me", auth[1])
-    if user.get("id") != auth[0] or user.get("role") != "admin":
-        raise HTTPException(403, "FORBIDDEN")
+    await require_admin(http, auth)
     query = select(
         Ticket.event_id,
         func.max(Ticket.event_title),
@@ -357,7 +481,7 @@ async def statistics(
         Ticket.status,
         func.count(Ticket.id),
         func.sum(Ticket.price),
-    ).where(Ticket.status.in_(["confirmed", "cancelled"]))
+    ).where(Ticket.status.in_(["confirmed", "cancelled", "used"]))
     if days != "all":
         query = query.where(
             Ticket.created_at >= datetime.now(timezone.utc) - timedelta(days=int(days))

@@ -82,3 +82,15 @@ article.issued{outline:2px solid #27ba85;outline-offset:3px}
   .help-nav{order:5;width:100%;font-size:14px;justify-content:center;padding:10px 0 1px;border-top:1px solid #e6eaf4}
   .booking nav:has(.help-nav){padding:0;flex-wrap:nowrap;min-height:0}
 }
+
+.training-card{display:grid;gap:22px;padding:22px;margin:18px 0 12px;border-radius:20px;background:radial-gradient(ellipse at 105% 0%,#8d96ff,transparent 55%),linear-gradient(125deg,#121935,#344cff);color:white;box-shadow:0 10px 25px #2538b330}
+.training-card strong{font:600 clamp(14px,4vw,19px) monospace}
+.training-card time{font-weight:800;color:#dbff6a;font-variant-numeric:tabular-nums}
+.training-card+small,.boarding small{display:block;color:#48516e}
+.boarding{text-align:center}
+.boarding svg{display:block;width:min(100%,256px);height:auto;margin:auto;shape-rendering:crispEdges}
+@media(prefers-reduced-motion:no-preference){.training-card,.boarding{animation:unfold .45s ease-out}}
+@keyframes unfold{from{opacity:0;transform:perspective(600px) rotateX(-18deg) translateY(12px)}}
+
+#tabs{flex-wrap:wrap;max-width:100%}
+@media(max-width:520px){#tabs button{padding:10px 7px;font-size:12px}}

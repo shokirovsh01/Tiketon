@@ -74,3 +74,16 @@ td:first-child,th:first-child{text-align:left}th{color:#68728c;font-size:13px}
   .help-nav{order:5;width:100%;font-size:14px;justify-content:center;padding:10px 0 1px;border-top:1px solid #e6eaf4}
   .booking nav:has(.help-nav){padding:0;flex-wrap:nowrap;min-height:0}
 }
+
+.gate{margin-bottom:20px;background:linear-gradient(118deg,#121933,#223698);color:white}
+.gate-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.gate-bar div{margin-right:auto}
+.gate h2{margin:6px 0}
+.gate small{color:#cfd9ff}
+.gate button{background:#d7ff64;color:#141c38;padding:15px 18px;border:0;border-radius:18px}
+.gate #upload{background:#ffffff21;color:white}
+.gate progress{margin-top:15px;width:100%;height:10px;accent-color:#d7ff64}
+.gate video{display:block;width:min(100%,480px);margin:14px auto;border-radius:18px}
+.gate #result{color:white;margin-bottom:0}
+.gate #result[data-state=ok]{color:#d7ff64;font-weight:bold}
+.gate #result[data-state=error]{color:#ffbdc6;font-weight:bold}

@@ -102,7 +102,7 @@ function render(rows){
     const key=row.event_id
     const item=events.get(key)||{id:key,title:'Событие №'+key,values:[0,0],money:new Map()}
     if(row.title)item.title=row.title
-    const active=row.status==='confirmed'
+    const active=row.status!=='cancelled'
     item.values[active?0:1]+=row.count
     if(active){
       sold+=row.count
@@ -113,6 +113,11 @@ function render(rows){
     events.set(key,item)
   }
   const list=[...events.values()].sort((a,b)=>b.values[0]+b.values[1]-a.values[0]-a.values[1])
+  const admitted=rows.filter(r=>r.status==='used').reduce((n,r)=>n+r.count,0)
+  $('#admitted').textContent=fmt(admitted)
+  $('#total').textContent=fmt(sold)
+  $('#progress').max=sold||1
+  $('#progress').value=admitted
   $('#sold').textContent=fmt(sold)
   $('#cancel').textContent=fmt(cancel)
   $('#ratio').textContent=fmt(100*cancel/(sold+cancel||1))+'%'
@@ -141,11 +146,12 @@ function render(rows){
   }
 }
 let revision=0
-async function load(){
+let lastReport='',loading=false
+async function load(quiet=false){
+  if(quiet===true&&loading)return
+  loading=true
   const id=++revision
-  charts.splice(0).forEach(dispose=>dispose())
-  $('#report').hidden=true
-  $('#status').textContent='Загружаем статистику…'
+  if(quiet!==true)$('#status').textContent='Загружаем статистику…'
   $('#login').hidden=true
   try{
     const response=await fetch('/tickets/admin/stats?days='+$('#period').value,{
@@ -153,6 +159,8 @@ async function load(){
     })
     if(id!==revision)return
     if([401,403].includes(response.status)){
+      stopCamera()
+      $('#report').hidden=true
       $('.actions').hidden=true
       $('#login').hidden=false
       $('#status').textContent='Статистика доступна только администраторам.'
@@ -162,10 +170,17 @@ async function load(){
     const {rows}=await response.json()
     if(id!==revision)return
     $('.actions').hidden=false
+    const signature=JSON.stringify(rows)
+    if(quiet===true&&signature===lastReport&&!$('#report').hidden){
+      if(rows.length)$('#status').textContent=''
+      return
+    }
+    charts.splice(0).forEach(dispose=>dispose())
     render(rows)
+    lastReport=signature
   }catch{
     if(id===revision)$('#status').textContent='Не удалось получить данные. Обновите страницу.'
-  }
+  }finally{if(id===revision)loading=false}
 }
 const period=$('#period'),menu=$('#period-menu')
 const choices=[...menu.querySelectorAll('button')]
@@ -208,3 +223,92 @@ for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{
 $('#refresh').onclick=load
 window.onpageshow=e=>{if(e.persisted)load()}
 load()
+
+setInterval(()=>{if(!document.hidden&&!$('#report').hidden)load(true)},5000)
+const preview=$('#preview'), result=$('#result'), camera=$('#camera')
+let stream, loop, scanning=false, generation=0
+function stopCamera(){
+  generation++
+  clearTimeout(loop)
+  stream?.getTracks().forEach(track=>track.stop())
+  stream=null
+  preview.srcObject=null
+  preview.hidden=true
+  camera.textContent='Сканировать QR'
+}
+function decodePicture(image,w,h){
+  const canvas=document.createElement('canvas')
+  const scale=Math.min(1,1400/Math.max(w,h))
+  canvas.width=Math.round(w*scale)
+  canvas.height=Math.round(h*scale)
+  const ctx=canvas.getContext('2d')
+  ctx.drawImage(image,0,0,canvas.width,canvas.height)
+  const frame=ctx.getImageData(0,0,canvas.width,canvas.height)
+  return jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'dontInvert'})?.data
+}
+async function admit(code){
+  stopCamera()
+  if(scanning)return
+  result.dataset.state='error'
+  if(!/^TK1[.][0-9]{1,10}[.][0-9a-f]{64}$/.test(code||'')){
+    result.textContent='QR-билет не распознан. Попробуйте ещё раз.'
+    return
+  }
+  scanning=true
+  camera.disabled=$('#upload').disabled=true
+  result.textContent='Проверяем билет…'
+  try{
+    const response=await fetch('/tickets/admin/check-in',{
+      method:'POST',body:JSON.stringify({code}),
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+sessionStorage.access_token}
+    })
+    const receipt=await response.json()
+    if(!response.ok){
+      result.textContent=receipt.error?.message||'Вход запрещён'
+      return
+    }
+    result.dataset.state='ok'
+    result.textContent=['Проход разрешён · №'+receipt.id,receipt.title,receipt.seat&&'Место '+receipt.seat].filter(Boolean).join(' · ')
+    await load()
+  }catch{result.textContent='Нет подтверждения сервера. Проверьте билет повторно.'}
+  finally{scanning=false;camera.disabled=$('#upload').disabled=false}
+}
+camera.onclick=async()=>{
+  if(stream){stopCamera();return}
+  const version=++generation
+  result.dataset.state=''
+  try{
+    const input=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}})
+    if(version!==generation){input.getTracks().forEach(t=>t.stop());return}
+    stream=input
+    preview.srcObject=input
+    preview.hidden=false
+    camera.textContent='Остановить'
+    result.textContent='Наведите камеру на код. При распознавании проход будет зарегистрирован.'
+    await preview.play()
+    function readFrame(){
+      if(version!==generation)return
+      const code=preview.readyState>=2&&decodePicture(preview,preview.videoWidth,preview.videoHeight)
+      if(code) return admit(code)
+      loop=setTimeout(readFrame,220)
+    }
+    readFrame()
+  }catch{
+    stopCamera()
+    result.textContent='Для камеры нужен HTTPS или localhost и разрешение браузера. Можно выбрать фото.'
+  }
+}
+$('#upload').onclick=()=>{stopCamera();$('#photo').click()}
+$('#photo').onchange=async e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(!file)return
+  try{
+    const image=await createImageBitmap(file)
+    const code=decodePicture(image,image.width,image.height)
+    image.close()
+    await admit(code)
+  }catch{result.textContent='Не удалось открыть фото.'}
+}
+window.addEventListener('pagehide',stopCamera)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera()})

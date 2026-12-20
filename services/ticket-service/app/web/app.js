@@ -14,7 +14,7 @@ const samples={
 }
 const read = () => JSON.parse(localStorage.getItem('ticketon.demo') || JSON.stringify(initial))
 const save = list => localStorage.setItem('ticketon.demo',JSON.stringify(list))
-let cancelled=false, revision=0
+let cancelled=false, used=false, revision=0
 const page = location.href.split('?')[0].split('#')[0] + (demo?'?demo=1':'')
 $('#mine').href=page
 $('#catalog').href=demo?'?demo=1&event_id=10':'/events/'
@@ -96,19 +96,19 @@ async function card(ticket,version){
   const cost=(ticket?.price??event.price)+' '+event.currency
   const date=event.date_time?new Date(event.date_time).toLocaleString('ru-RU',{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Dushanbe'}):''
   poster(el,event)
-  el.querySelector('label').textContent=ticket?(cancelled?'Отменён':'Подтверждён')+'  /  №'+ticket.id:'Входной билет'
+  el.querySelector('label').textContent=ticket?(cancelled?'Отменён':ticket.status==='used'?'Использован':'Подтверждён')+'  /  №'+ticket.id:'Входной билет'
   el.querySelector('h2').textContent=event.title
   el.querySelector('.date').textContent=date
   el.querySelector('.venue').textContent=[event.city,event.venue_name,seatText(ticket?.seat)].filter(Boolean).join(' · ')
   el.querySelector('.stub b').textContent=cost
   const button=el.querySelector('button')
-  button.textContent=ticket?'Подробнее ↗':event.available_tickets?'Оформить →':'Мест нет'
+  button.textContent=ticket?(!demo&&ticket.status==='confirmed'?'QR-билет ↗':'Подробнее ↗'):event.available_tickets?'Оформить →':'Мест нет'
   button.disabled=!ticket&&!event.available_tickets
   button.onclick=async()=>{
     try{
       if(ticket){
         const t=demo?ticket:await api('/tickets/'+ticket.id)
-        show('Билет №'+t.id,[event.title,date,event.venue_name,seatText(t.seat),cost].filter(Boolean).join(' · '),t.status==='confirmed'?'Отменить билет':null,()=>{
+        show((t.status==='used'?'Использован · ':'')+'Билет №'+t.id,[event.title,date,event.venue_name,seatText(t.seat),cost].filter(Boolean).join(' · '),t.status==='confirmed'?'Отменить билет':null,()=>{
           show('Отменить билет?','Место снова станет доступно другим покупателям.','Да, отменить',async()=>{
             if(demo)save(read().map(x=>x.id===t.id?{...x,status:'cancelled'}:x))
             else await api('/tickets/'+t.id,'DELETE')
@@ -116,6 +116,20 @@ async function card(ticket,version){
             await render()
           })
         })
+        if(!demo&&t.status==='confirmed'){
+          const target=document.createElement('div')
+          target.className='boarding'
+          target.textContent='Готовим QR-код…'
+          $('#detail p').after(target)
+          const {code}=await api('/tickets/'+t.id+'/qr')
+          const qr=qrcode(0,'M')
+          qr.addData(code)
+          qr.make()
+          target.innerHTML=qr.createSvgTag(6,24)
+          const hint=document.createElement('small')
+          hint.textContent='Покажите код при входе · один проход'
+          target.append(hint)
+        }
       }else{
         const storageKey='order.'+id
         show(event.title,date+' · 1 билет · '+cost,'Купить за '+cost,async()=>{
@@ -157,8 +171,8 @@ async function render(){
     if(version!==revision)return
     const marker=demo?'demo.issued':'issued'
     const issued=sessionStorage.getItem(marker)
-    const filtered=list.filter(t=>t.status===(cancelled?'cancelled':'confirmed'))
-    notice.textContent=filtered.length?'':cancelled?'Отменённых билетов нет.':'Пока нет билетов. Выберите событие в афише.'
+    const filtered=list.filter(t=>t.status===(cancelled?'cancelled':used?'used':'confirmed'))
+    notice.textContent=filtered.length?'':used?'Использованных билетов нет.':cancelled?'Отменённых билетов нет.':'Пока нет билетов. Выберите событие в афише.'
     for(let i=0;i<filtered.length&&version===revision;i+=4){
       const batch=await Promise.all(filtered.slice(i,i+4).map(t=>card(t,version)))
       if(version!==revision)return
@@ -167,6 +181,7 @@ async function render(){
         sessionStorage.removeItem(marker)
         const fresh=batch.find(el=>el.dataset.ticket===issued)
         fresh.classList.add('issued')
+        if(!demo)fresh.querySelector('button').click()
         notice.textContent='Билет №'+issued+' оформлен'
         notice.classList.add('success')
       }
@@ -176,7 +191,8 @@ async function render(){
 document.querySelectorAll('#tabs button').forEach((btn,i)=>btn.onclick=()=>{
   $('#tabs .selected').classList.remove('selected')
   btn.classList.add('selected')
-  cancelled=Boolean(i)
+  cancelled=i===2
+  used=i===1
   render()
 })
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})

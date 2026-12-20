@@ -84,6 +84,11 @@ function openHall(event){
   $('.caption small').textContent=(vip?'БИЗНЕС-ДЖЕТ':flight?'АВИАБИЛЕТ':rail?'ЖД БИЛЕТ':'КОНЦЕРТ')+'  /  '+(vehicle&&(demo||sessionStorage.training)?'ДЕМО':event.city.toUpperCase())
   $('.total b').textContent=price
   const busy=new Set(event.blocked_seats)
+  for(const [seat,key] of Object.entries(event.my_holds||{})){
+    busy.delete(seat)
+    sessionStorage['order.'+event.id+'.'+seat]=key
+  }
+  if(!demo)$('#buy').firstChild.textContent='Забронировать '
   if(demo)read().filter(t=>t.event_id===event.id&&t.status==='confirmed').forEach(t=>busy.add(t.seat))
   let selected='',scene,preview=false,map=false
   const buttons=new Map()
@@ -132,23 +137,67 @@ function openHall(event){
   $('#plan').onclick=()=>{map=true;preview=false;update()}
   $('#space').onclick=$('#reset').onclick=()=>{map=false;preview=false;update()}
   $('#view').onclick=()=>{map=false;preview=!preview;update()}
-  $('#buy').onclick=()=>{
+  $('#buy').onclick=async()=>{
     const seat=selected
     const keyName='order.'+event.id+'.'+seat
+    if(!demo){
+      $('#buy').disabled=true
+      const key=sessionStorage[keyName] ||= crypto.randomUUID()
+      try{
+        const hold=await api('/tickets?hold=true','POST',{event_id:event.id,seat},key)
+        if(hold.status!=='held'){
+          sessionStorage.removeItem(keyName)
+          return finishOrder(hold.id)
+        }
+        const end=Date.now()+hold.seconds*1000
+        let paying=false,done=false
+        show(event.title,[date,event.venue_name,seatText(seat)].join(' · '),'Оплатить '+hold.price+' '+(event.currency||'TJS'),async()=>{
+          paying=true
+          try{
+            const receipt=await api('/tickets/'+hold.id+'/demo-pay','POST',{},key)
+            done=true
+            sessionStorage.removeItem(keyName)
+            finishOrder(receipt.id)
+          }finally{paying=false}
+        })
+        const pay=$('#detail button')
+        pay.className='primary'
+        const card=document.createElement('div')
+        card.className='training-card'
+        card.innerHTML='<b>ticketon &nbsp; / &nbsp; ДЕМО</b><strong>•••• &nbsp; •••• &nbsp; •••• &nbsp; 2027</strong><span>Место за вами ещё <time></time></span>'
+        pay.before(card)
+        const note=document.createElement('small')
+        note.textContent='Учебная оплата · деньги не списываются'
+        card.after(note)
+        function tick(){
+          const left=Math.max(0,Math.ceil((end-Date.now())/1000))
+          card.querySelector('time').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0')
+          if(!left&&!paying){pay.disabled=true;pay.textContent='Бронь истекла'}
+        }
+        tick()
+        const timer=setInterval(tick,500)
+        dialog.addEventListener('close',async()=>{
+          clearInterval(timer)
+          if(done||paying)return
+          try{
+            await api('/tickets/'+hold.id+'/hold','DELETE')
+            sessionStorage.removeItem(keyName)
+          }catch{ /* A disconnected reservation expires on the server. */ }
+        },{once:true})
+      }catch(err){
+        show('Бронь недоступна',err.message)
+        if(err.code==='SEAT_TAKEN'){busy.add(seat);selected=''}
+      }finally{update()}
+      return
+    }
     show(event.title,[date,event.venue_name,seatText(seat)].join(' · '),'Купить за '+price,async()=>{
       try{
         let issued
-        if(demo){
-          const tickets=read()
-          if(tickets.some(t=>t.event_id===event.id&&t.status==='confirmed'&&t.seat===seat))
-            throw Object.assign(Error('Место уже занято'),{code:'SEAT_TAKEN'})
-          issued=Date.now()
-          save([{id:issued,event_id:event.id,status:'confirmed',price:event.price,seat},...tickets])
-        }else{
-          const key=sessionStorage[keyName] ||= crypto.randomUUID()
-          issued=(await api('/tickets','POST',{event_id:event.id,seat},key)).id
-          sessionStorage.removeItem(keyName)
-        }
+        const tickets=read()
+        if(tickets.some(t=>t.event_id===event.id&&t.status==='confirmed'&&t.seat===seat))
+          throw Object.assign(Error('Место уже занято'),{code:'SEAT_TAKEN'})
+        issued=Date.now()
+        save([{id:issued,event_id:event.id,status:'confirmed',price:event.price,seat},...tickets])
         finishOrder(issued)
       }catch(err){
         if(['SEAT_TAKEN','EVENT_SOLD_OUT'].includes(err.code)){
