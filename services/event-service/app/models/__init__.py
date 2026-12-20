@@ -2,6 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -54,6 +55,10 @@ class Event(Base):
     available_tickets: Mapped[int]
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     currency: Mapped[str] = mapped_column(String(3))
+    seat_layout: Mapped[str | None] = mapped_column(String(20))
+    blocked_seats: Mapped[list[str]] = mapped_column(
+        JSON, default=list, server_default="[]"
+    )
 
     venue: Mapped[Venue] = relationship(lazy="joined", innerjoin=True)
 

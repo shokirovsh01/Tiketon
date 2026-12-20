@@ -87,6 +87,8 @@ async def update_event(db: AsyncSession, event_id: int, data: EventIn) -> Event:
     sold = event.total_tickets - event.available_tickets
     if data.total_tickets < sold:
         raise APIError(409, "TOTAL_BELOW_SOLD")
+    if sold and data.seat_layout != event.seat_layout:
+        raise APIError(409, "SEAT_LAYOUT_LOCKED")
     for field, value in event_values(data).items():
         setattr(event, field, value)
     event.available_tickets = data.total_tickets - sold

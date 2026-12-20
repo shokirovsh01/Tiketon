@@ -37,13 +37,18 @@ async def search(filters: Annotated[EventFilters, Query()], db: DB, cache: Cache
         state = "MISS"
         items, total = await events.search_events(db, filters)
         page = EventPage(items=items, total=total, page=filters.page, size=filters.size)
-        body = page.model_dump_json().encode()
+        body = page.model_dump_json(exclude_none=True).encode()
         await cache.set(key, body)
     headers = {"X-Cache": state} if key else None
     return Response(body, media_type="application/json", headers=headers)
 
 
-@router.get("/events/{id}", response_model=EventOut, tags=["events"])
+@router.get(
+    "/events/{id}",
+    response_model=EventOut,
+    response_model_exclude_none=True,
+    tags=["events"],
+)
 async def read_event(id: PathId, db: DB):
     return await events.get_event(db, id)
 
@@ -51,6 +56,7 @@ async def read_event(id: PathId, db: DB):
 @router.post(
     "/events",
     response_model=EventOut,
+    response_model_exclude_none=True,
     status_code=201,
     dependencies=admin_only,
     tags=["events"],
@@ -62,7 +68,11 @@ async def create_event(body: EventIn, db: DB, cache: Cache):
 
 
 @router.put(
-    "/events/{id}", response_model=EventOut, dependencies=admin_only, tags=["events"]
+    "/events/{id}",
+    response_model=EventOut,
+    response_model_exclude_none=True,
+    dependencies=admin_only,
+    tags=["events"],
 )
 async def update_event(id: PathId, body: EventIn, db: DB, cache: Cache):
     event = await events.update_event(db, id, body)
@@ -82,6 +92,7 @@ async def delete_event(id: PathId, db: DB, cache: Cache):
 @router.patch(
     "/events/{id}/tickets",
     response_model=EventOut,
+    response_model_exclude_none=True,
     dependencies=[Depends(require_inventory_access)],
     tags=["inventory"],
 )

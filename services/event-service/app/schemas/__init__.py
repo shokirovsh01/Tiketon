@@ -16,6 +16,15 @@ from pydantic import (
 
 MAX_INT = 2_147_483_647
 
+# Схемы зала, которые умеет показывать Ticket Service: ряды и места в ряду.
+SEAT_LAYOUTS = {
+    "jazz-72": (6, 12),
+    "flight-36": (6, 6),
+    "rail-24": (6, 4),
+    "private-8": (4, 2),
+}
+SeatLayout = Literal["jazz-72", "flight-36", "rail-24", "private-8"]
+
 Id = Annotated[int, Field(ge=1, le=MAX_INT)]
 Count = Annotated[int, Field(ge=1, le=MAX_INT)]
 
@@ -67,10 +76,34 @@ class EventIn(BaseModel):
     total_tickets: Count
     price: Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
     currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")] = "TJS"
+    seat_layout: SeatLayout | None = None
+    blocked_seats: Annotated[
+        list[str],
+        Field(max_length=100, description='Места не для продажи, например "1-2"'),
+    ] = []
+
+    @model_validator(mode="after")
+    def check_seats(self):
+        if self.seat_layout is None:
+            if self.blocked_seats:
+                raise ValueError("blocked_seats require seat_layout")
+            return self
+        rows, width = SEAT_LAYOUTS[self.seat_layout]
+        seats = [f"{r}-{n}" for r in range(1, rows + 1) for n in range(1, width + 1)]
+        blocked = set(self.blocked_seats)
+        if not blocked <= set(seats):
+            raise ValueError("blocked_seats are outside of the layout")
+        if self.total_tickets > len(seats) - len(blocked):
+            raise ValueError("total_tickets exceed seats available for sale")
+        self.blocked_seats = [seat for seat in seats if seat in blocked]
+        return self
 
 
 class EventOut(BaseModel):
-    """Контракт Event Service, раздел 4.2 ТЗ."""
+    """Контракт Event Service, раздел 4.2 ТЗ.
+
+    seat_layout и blocked_seats есть только у мероприятий со схемой зала.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -87,6 +120,14 @@ class EventOut(BaseModel):
         Decimal, PlainSerializer(float, return_type=float, when_used="json")
     ]
     currency: str
+    seat_layout: str | None = None
+    blocked_seats: list[str] | None = None
+
+    @model_validator(mode="after")
+    def hide_unused_seats(self):
+        if self.seat_layout is None:
+            self.blocked_seats = None
+        return self
 
 
 class EventFilters(BaseModel):

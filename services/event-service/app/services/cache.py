@@ -11,7 +11,7 @@ from app.schemas import EventFilters
 
 logger = logging.getLogger(__name__)
 
-PREFIX = "event-service:search:v1"
+PREFIX = "event-service:search:v2"
 VERSION_KEY = f"{PREFIX}:version"
 
 
