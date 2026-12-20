@@ -167,7 +167,44 @@ async function load(){
     if(id===revision)$('#status').textContent='Не удалось получить данные. Обновите страницу.'
   }
 }
-$('#period').onchange=load
+const period=$('#period'),menu=$('#period-menu')
+const choices=[...menu.querySelectorAll('button')]
+function toggleMenu(open,focus=false){
+  menu.hidden=!open
+  period.setAttribute('aria-expanded',String(open))
+  if(open)choices.find(item=>item.value===period.value).focus({preventScroll:true})
+  else if(focus)period.focus({preventScroll:true})
+}
+period.onclick=()=>toggleMenu(menu.hidden)
+period.onkeydown=e=>{
+  if(['ArrowDown','ArrowUp'].includes(e.key)){
+    e.preventDefault()
+    toggleMenu(true)
+  }
+}
+menu.onkeydown=e=>{
+  const i=choices.indexOf(document.activeElement)
+  const next={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:choices.length-1}[e.key]
+  if(next!==undefined){
+    e.preventDefault()
+    choices[(next+choices.length)%choices.length].focus()
+  }else if(e.key==='Escape'){
+    e.preventDefault()
+    toggleMenu(false,true)
+  }
+}
+for(const item of choices)item.onclick=()=>{
+  const changed=period.value!==item.value
+  period.value=item.value
+  period.querySelector('span').textContent=item.textContent
+  period.setAttribute('aria-label','Дата покупки, '+item.textContent)
+  for(const option of choices)option.setAttribute('aria-checked',String(item===option))
+  toggleMenu(false,true)
+  if(changed)load()
+}
+for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{
+  if(!menu.hidden&&!period.parentElement.contains(e.target))toggleMenu(false)
+})
 $('#refresh').onclick=load
 window.onpageshow=e=>{if(e.persisted)load()}
 load()

@@ -36,3 +36,33 @@ td,th{text-align:right;padding:16px 9px;border-top:1px solid #edf0f8}
 td:first-child,th:first-child{text-align:left}th{color:#68728c;font-size:13px}
 @media(max-width:850px){.metrics{grid-template-columns:repeat(2,1fr)}.charts{grid-template-columns:1fr}article{padding:18px}nav{font-size:13px;gap:13px}.metrics article{font-size:13px}.metrics strong,.metrics article:last-child strong{font-size:23px}.logo{font-size:24px}.top{margin-top:25px}}
 @media(max-width:490px){.logo{width:100%}.metrics{gap:8px}article{padding:15px}.plot{height:194px}}
+
+.period-picker{position:relative;z-index:3}
+.actions button{display:flex;align-items:center;gap:10px;height:46px;border-radius:15px;transition:background .16s,border-color .16s,box-shadow .16s}
+.actions svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#refresh{border:0;box-shadow:0 4px 12px #304ffe22}
+#refresh:hover{background:#203de2}
+#period{background:#fff;color:#151d36;min-width:178px;padding:0 15px;box-shadow:0 2px 5px #16255606}
+#period svg:first-child{color:#304ffe}
+#period svg:last-child{margin-left:auto;width:16px;color:#596787;transition:transform .2s}
+#period:hover{border-color:#99aaff}
+#period[aria-expanded=true]{border-color:#6076ff;box-shadow:0 0 0 4px #304ffe12}
+#period[aria-expanded=true] svg:last-child{transform:rotate(180deg);color:#304ffe}
+#period-menu{position:absolute;left:0;top:calc(100% + 9px);width:max(100%,192px);padding:6px;background:white;border:1px solid #e2e8f5;border-radius:18px;box-shadow:0 16px 38px #13255620,0 4px 10px #13255609;transform-origin:top}
+#period-menu button{width:100%;height:43px;border:0;border-radius:12px;padding:0 14px;background:white;color:#26324b;font-weight:500}
+#period-menu button:hover,#period-menu button:focus-visible{background:#f2f5fb}
+#period-menu button[aria-checked=true]{background:#edf1ff;color:#2848ed;font-weight:700}
+#period-menu button[aria-checked=true]::after{content:'';margin-left:auto;width:6px;height:11px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.actions button:focus-visible{outline:2px solid #304ffe;outline-offset:2px}
+#period-menu button:focus-visible{outline-offset:-2px}
+@media(prefers-reduced-motion:no-preference){
+  #period-menu{animation:openMenu .18s ease-out}
+  @keyframes openMenu{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+}
+@media(max-width:430px){
+  .actions{width:100%;flex-wrap:nowrap}
+  .period-picker{flex:1}
+  #period{min-width:0;width:100%;padding:0 11px}
+  #refresh{padding:0 13px}
+  .actions button{gap:7px;font-size:13px}
+}
