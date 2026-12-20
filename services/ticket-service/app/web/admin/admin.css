@@ -87,3 +87,12 @@ td:first-child,th:first-child{text-align:left}th{color:#68728c;font-size:13px}
 .gate #result{color:white;margin-bottom:0}
 .gate #result[data-state=ok]{color:#d7ff64;font-weight:bold}
 .gate #result[data-state=error]{color:#ffbdc6;font-weight:bold}
+
+#monitor{margin-bottom:20px}
+#checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:16px 0}
+#checks div{background:#f3f6ff;padding:15px;border-radius:16px;font-variant-numeric:tabular-nums}
+#checks b{display:block;margin-bottom:10px}
+#checks span{margin-right:12px;font-weight:600}
+#checks span:before{content:'● ';font-size:12px}
+#checks .healthy span{color:#08764b}
+#checks .offline span{color:#bd2940}

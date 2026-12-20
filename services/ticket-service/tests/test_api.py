@@ -385,3 +385,25 @@ async def test_hold_release_and_expiry(api, monkeypatch):
     assert (await local.post(f"/tickets/{hold['id']}/demo-pay")).status_code == 409
     assert "1-1" not in (await local.get("/ui/event/11")).json()["blocked_seats"]
     assert (await local.post("/tickets", json=seat)).status_code == 201
+
+
+async def test_pdf_and_monitor(api, monkeypatch):
+    local, _ = api
+    admin = {"Authorization": token(2)}
+    entry = (await local.post("/tickets", json={"event_id": 11, "seat": "2-3", "lang": "tg"})).json()
+    path = f"/tickets/{entry['id']}"
+    for lang in ("ru", "en", "tg"):
+        pdf = await local.get(path + "/pdf?lang=" + lang)
+        assert pdf.content.startswith(b"%PDF-")
+        assert pdf.headers["content-type"] == "application/pdf"
+        assert "no-store" in pdf.headers["cache-control"]
+    assert (await local.get(path + "/pdf", headers=admin)).status_code == 404
+    assert (await local.get(path + "/pdf?lang=xx")).status_code == 422
+    await local.delete(path)
+    assert (await local.get(path + "/pdf")).status_code == 409
+    url = "/tickets/admin/health"
+    assert (await local.get(url)).status_code == 403
+    report = (await local.get(url, headers=admin)).json()
+    assert {r["service"]:r["ok"] for r in report["services"]} == {
+        "user":False, "event":False, "ticket":True
+    }

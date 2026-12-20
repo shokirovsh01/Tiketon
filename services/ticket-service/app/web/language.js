@@ -1,0 +1,287 @@
+(()=>{
+const lang=['en','tg'].includes(localStorage.getItem('ticketon.lang'))?localStorage.getItem('ticketon.lang'):'ru'
+document.documentElement.lang=lang
+window.ticketLocale={ru:'ru-RU',en:'en-US',tg:'tg-TJ'}[lang]
+const lines=`TICKETON / АККАУНТ|TICKETON / ACCOUNT|TICKETON / ҲИСОБ
+TICKETON / РЕГИСТРАЦИЯ|TICKETON / REGISTER|TICKETON / САБТИ НОМ
+TICKETON / ЛИЧНЫЙ КАБИНЕТ|TICKETON / PROFILE|TICKETON / ҲИСОБИ ШАХСӢ
+Душанбе|Dushanbe|Душанбе
+Худжанд|Khujand|Хуҷанд
+ВЫСТАВКА|EXHIBITION|НАМОИШГОҲ
+ТЕАТР|THEATRE|ТЕАТР
+Статистика доступна только администраторам.|Only administrators can open statistics.|Омор танҳо барои мудирон дастрас аст.
+Вход запрещён|Entry denied|Вуруд манъ аст
+Не удалось открыть фото.|Cannot open image.|Акс кушода нашуд.
+Нет подтверждения сервера. Проверьте билет повторно.|No confirmation. Scan again.|Тасдиқ нашуд. Чиптаро дубора санҷед.
+Не удалось получить данные. Обновите страницу.|Cannot load data. Refresh this page.|Маълумот дастрас нест. Саҳифаро нав кунед.
+Загрузка профиля…|Loading profile…|Профил бор мешавад…
+Войдите, чтобы открыть билеты.|Sign in to view tickets.|Барои дидани чиптаҳо ворид шавед.
+Войдите с действующим токеном|Sign in again|Дубора ворид шавед
+Это место уже занято. Выберите другое.|This seat is taken. Choose another one.|Ҷой банд аст. Дигарашро интихоб кунед.
+Бронь истекла. Выберите место заново.|Reservation expired. Choose a seat again.|Муҳлат гузашт. Ҷойро дубора интихоб кунед.
+Свободных мест нет|No seats available|Ҷойи озод нест
+Билет не найден|Ticket not found|Чипта ёфт нашуд
+Сервис временно недоступен|Temporarily unavailable|Муваққатан дастнорас
+Ошибка сервиса|Service error|Хатои хидмат
+Готовим QR-код…|Preparing QR…|Омодасозии QR…
+Выберите другое место|Pick another seat|Ҷойи дигарро интихоб кунед
+Учебная версия.|Training version.|Нусхаи омӯзишӣ.
+Деньги не списываются. Билеты не дают права на вход или поездку. Используй вымышленные данные и отдельный пароль.|No charge. Tickets are not valid for entry or travel. Use fictional details and a separate password.|Пул ситонида намешавад. Чипта барои воридшавӣ ё сафар эътибор надорад. Маълумоти тахайюлӣ ва рамзи алоҳидаро истифода баред.
+Выберите концерт, спектакль или рейс в одной афише. Перед покупкой загляните в 3D-зал, посмотрите на сцену из своего ряда или оцените вид из иллюминатора.|Find concerts, shows and flights in one place. Preview the stage or the window view in 3D before buying.|Консерт, намоиш ё парвозро интихоб кунед. Пеш аз харид саҳна ё манзараи тирезаро дар 3D бубинед.
+Три сервиса на FastAPI обмениваются данными по HTTP. У каждого своя база PostgreSQL.|Three FastAPI services communicate via HTTP. Each has its own PostgreSQL database.|Се хидмати FastAPI тавассути HTTP маълумот мубодила мекунанд. Ҳар кадом пойгоҳи PostgreSQL дорад.
+Сервис проверяет данные при входе и выдаёт токен. По нему система определяет, кому принадлежит билет.|The service verifies sign-in details and issues a token to identify the ticket holder.|Хидмат маълумоти вурудро месанҷад ва барои муайян кардани соҳиби чипта токен медиҳад.
+Сервис хранит расписание и цены. Если два человека одновременно покупают последний билет, он подтверждает только одну бронь.|Schedules and prices are stored here. Only one buyer can reserve the final ticket.|Ҷадвал ва нархҳо дар ин ҷо нигоҳ дошта мешаванд. Танҳо як кас метавонад чиптаи охиринро банд кунад.
+После бронирования билет появляется в «Моих билетах». При отмене сервис возвращает место в продажу.|After purchase, open My tickets. Cancelling releases the seat.|Баъди харид чиптаро дар «Чиптаҳои ман» бинед. Ҳангоми бекоркунӣ ҷой озод мешавад.
+От поиска события до возврата билета за пять шагов.|From search to cancellation in five steps.|Аз ҷустуҷӯ то бекоркунӣ дар панҷ қадам.
+Выбери событие или поездку|Pick an event or trip|Чорабинӣ ё сафарро интихоб кунед
+Открой|Open|Кушоед
+афишу|Explore|афишаро
+. Выбери категорию, город и дату. Нажми на карточку, чтобы узнать цену и проверить свободные места. Время указано по Душанбе.|. Choose a category, city and date. Open a card for prices and seats. Times are local to Dushanbe.|. Гурӯҳ, шаҳр ва санаро интихоб кунед. Барои нарх ва ҷойҳо кортро кушоед. Вақт бо вақти Душанбе аст.
+Войди в аккаунт|Sign in|Ворид шавед
+Нажми «Купить билет» или «Выбрать место». Если ещё не вошёл, откроется форма входа. Оттуда можно зарегистрироваться. Продолжай в этой же вкладке, чтобы вернуться к оформлению.|Click Buy ticket or Choose seat. Sign in or register in the same tab to continue checkout.|«Харидани чипта» ё «Интихоби ҷой»-ро пахш кунед. Дар ҳамин саҳифа ворид шавед ё сабти ном кунед.
+Посмотри, где будешь сидеть|Preview your seat|Ҷойро бубинед
+Если у события есть схема мест, выбери свободное кресло и нажми «Вид с места». Потяни изображение мышью или пальцем, чтобы осмотреться. В самолёте кнопка «Снаружи» показывает весь самолёт.|Choose a free seat and select Seat view. Drag to look around. Exterior shows the entire plane.|Ҷойи озодро интихоб карда, «Намо аз ҷой»-ро пахш кунед. Барои дидан тасвирро кашед. «Аз берун» ҳавопайморо пурра нишон медиҳад.
+Если 3D не работает, нажми «Схема» и выбери место по номеру. Для билета без места этот шаг можно пропустить.|If 3D is unavailable, use Seat map. Skip this for general admission.|Агар 3D кор накунад, аз «Нақша» истифода баред. Барои чиптаи бе ҷой ин қадам лозим нест.
+Подтверди покупку|Confirm purchase|Харидро тасдиқ кунед
+Проверь дату, стоимость и номер кресла. Нажми «Купить билет» или «Оформить», затем подтверди сумму. Билет появится в разделе|Check the date, price and seat. Confirm the amount and open|Сана, нарх ва ҷойро санҷед. Маблағро тасдиқ кунед ва кушоед
+«Мои билеты»|My tickets|«Чиптаҳои ман»
+во вкладке «Активные».|under Active.|дар бахши «Фаъол».
+Отмени билет, если планы изменились|Cancel if plans change|Агар нақшаҳо дигар шаванд, чиптаро бекор кунед
+В «Моих билетах» открой «Подробнее» → «Отменить билет» → «Да, отменить». Билет переместится в «Отменённые», а место снова станет доступным.|Open a QR ticket under My tickets and confirm cancellation. The seat becomes available again.|Дар «Чиптаҳои ман» чиптаро кушоед ва бекоркуниро тасдиқ кунед. Ҷой озод мешавад.
+Период отсчитывается от даты покупки. Выручка — стоимость проданных билетов без отмен. Оплата в проекте учебная. Для старых билетов без указанной валюты сумма не учитывается.|Filtered by purchase date. Revenue excludes cancellations and tickets without a currency. Payments are simulated.|Давра аз санаи харид ҳисоб мешавад. Чиптаҳои бекоршуда ва бе асъор ба даромад дохил намешаванд. Пардохт омӯзишӣ аст.
+Наведите камеру на код. При распознавании проход будет зарегистрирован.|Point the camera at the code to register entry.|Камераро ба рамз равона кунед, то вуруд сабт шавад.
+QR-билет не распознан. Попробуйте ещё раз.|QR not recognised. Try again.|Рамз шинохта нашуд. Такрор кунед.
+QR-код недействителен или билет отменён.|Invalid QR or cancelled ticket.|Рамз нодуруст ё чипта бекор шудааст.
+Для камеры нужен HTTPS или localhost и разрешение браузера. Можно выбрать фото.|Camera requires HTTPS or localhost and browser permission. You can select a photo instead.|Барои камера HTTPS ё localhost ва иҷозати браузер лозим аст. Метавонед акс интихоб кунед.
+Загружаем статистику…|Loading statistics…|Омор бор мешавад…
+Потяните, чтобы повернуть самолёт|Drag to rotate|Барои гардондан кашед
+Учебная версия. Используйте вымышленные данные и отдельный пароль.|Training version. Use fictional data and a separate password.|Нусхаи омӯзишӣ. Маълумоти тахайюлӣ ва рамзи алоҳида истифода баред.
+Афиша|Explore|Афиша
+АФИША|EXPLORE|АФИША
+Мои билеты|My tickets|Чиптаҳои ман
+О нас|About|Дар бораи мо
+Как пользоваться|Guide|Роҳнамо
+Войти|Sign in|Ворид шудан
+Войти →|Sign in →|Ворид шудан →
+Войти ↗|Sign in ↗|Ворид шудан ↗
+Выйти|Sign out|Баромадан
+Профиль|Profile|Профил
+Куда пойдём?|Where to next?|Ба куҷо меравем?
+Все|All|Ҳама
+Концерты|Concerts|Консертҳо
+Концерт|Concert|Консерт
+Театр|Theatre|Театр
+Выставки|Exhibitions|Намоишгоҳҳо
+Самолёт|Flight|Ҳавопаймо
+Поезд|Train|Қатора
+Город|City|Шаҳр
+Все города|All cities|Ҳамаи шаҳрҳо
+Дата|Date|Сана
+Сбросить|Reset|Тоза кардан
+Показать ещё|Show more|Бештар
+Билетов нет|Sold out|Чипта нест
+Уже прошло|Ended|Анҷом ёфт
+Бесплатно|Free|Ройгон
+Когда|When|Кай
+Где|Where|Дар куҷо
+Билеты|Tickets|Чиптаҳо
+Место можно выбрать на 3D-схеме и посмотреть вид с него.|Pick a seat in 3D and preview the view.|Ҷойро дар нақшаи 3D интихоб карда, манзараро бубинед.
+Выбрать место →|Choose seat →|Интихоби ҷой →
+Купить билет →|Buy ticket →|Харидани чипта →
+← Вся афиша|← All events|← Ҳамаи чорабиниҳо
+Повторить|Retry|Такрор
+Загрузка…|Loading…|Бор шуда истодааст…
+Категория|Category|Гурӯҳ
+Ближайшие дни|Upcoming days|Рӯзҳои наздик
+АККАУНТ|ACCOUNT|ҲИСОБ
+С возвращением!|Welcome back!|Хуш омадед!
+Войдите, чтобы покупать билеты и смотреть свои события.|Sign in to buy tickets and see your events.|Барои хариди чипта ва дидани чорабиниҳо ворид шавед.
+Пароль|Password|Рамз
+Нет аккаунта?|New here?|Ҳисоб надоред?
+Зарегистрироваться|Register|Сабти ном
+Регистрация|Registration|Сабти ном
+РЕГИСТРАЦИЯ|REGISTER|САБТИ НОМ
+Начните с события.|Start with an event.|Аз чорабинӣ оғоз кунед.
+Создайте аккаунт для покупки билетов.|Create an account to buy tickets.|Барои харидани чипта ҳисоб созед.
+Имя|First name|Ном
+Фамилия|Last name|Насаб
+Телефон|Phone|Телефон
+Повторите пароль|Repeat password|Рамзро такрор кунед
+Создать аккаунт →|Create account →|Сохтани ҳисоб →
+Уже есть аккаунт?|Already registered?|Ҳисоб доред?
+ЛИЧНЫЙ КАБИНЕТ|ACCOUNT|ҲИСОБИ ШАХСӢ
+Мой профиль|My profile|Профили ман
+Контактные данные для ваших билетов.|Contact details for your tickets.|Маълумот барои тамос
+Сохранить изменения →|Save changes →|Сабти тағйирот →
+Данные сохранены|Changes saved|Маълумот сабт шуд
+Загрузка профиля…|Loading profile…|Боркунии профил…
+Ваш билет|Your ticket|Чиптаи шумо
+в яркие|to great|ба лаҳзаҳои
+моменты.|moments.|хотирмон.
+Все ваши|All your|Ҳамаи
+события|events|чорабиниҳо
+рядом.|nearby.|дар наздикӣ.
+Место для|A place for|Ҷой барои
+ваших|your|таассуроти
+впечатлений.|memories.|шумо.
+Активные|Active|Фаъол
+Использованные|Used|Истифодашуда
+Отменённые|Cancelled|Бекоршуда
+Пока нет билетов. Выберите событие в афише.|No tickets yet. Explore events.|Ҳоло чипта надоред. Чорабиниро интихоб кунед.
+Использованных билетов нет.|No used tickets.|Чиптаи истифодашуда нест.
+Отменённых билетов нет.|No cancelled tickets.|Чиптаи бекоршуда нест.
+QR-билет ↗|QR ticket ↗|QR-чипта ↗
+Скачать PDF|Download PDF|Боргирии PDF
+Не удалось скачать билет|Could not download ticket|Чипта боргирӣ нашуд
+Покажите код при входе · один проход|Show at entry · single use|Рамзро дар даромадгоҳ нишон диҳед · як бор
+Подробнее ↗|Details ↗|Тафсилот ↗
+Отменить билет|Cancel ticket|Бекор кардани чипта
+Отменить билет?|Cancel ticket?|Чиптаро бекор мекунед?
+Место снова станет доступно другим покупателям.|The seat will be released.|Ҷой боз озод мешавад.
+Да, отменить|Yes, cancel|Бале, бекор кунед
+Стоимость|Price|Нарх
+Входной билет|Admission|Чиптаи даромад
+Оформить →|Checkout →|Харидан →
+Мест нет|Sold out|Ҷой нест
+Оформление билета|Checkout|Хариди чипта
+Закрыть|Close|Пӯшидан
+Бизнес-джет|Private jet|Ҳавопаймои хусусӣ
+Снаружи|Exterior|Аз берун
+3D-салон|3D cabin|Салони 3D
+3D-вагон|3D carriage|Вагони 3D
+3D-зал|3D hall|Толори 3D
+Схема|Seat map|Нақша
+Вид с места|Seat view|Намо аз ҷой
+К выбору мест|Back to seats|Интихоби ҷой
+Общий вид|Overview|Намои умумӣ
+▶ Пролёт|▶ Flyover|▶ Парвоз
+Свободно|Available|Озод
+Занято|Taken|Банд
+Ваше место|Your seat|Ҷойи шумо
+Выберите место|Choose a seat|Ҷойро интихоб кунед
+Забронировать|Reserve|Банд кардан
+Купить билет|Buy ticket|Харидани чипта
+Нажмите на кресло для выбора места|Select a seat|Курсиро интихоб кунед
+Потяните, чтобы осмотреться|Drag to look around|Барои дидан кашед
+Потяните, чтобы повернуть самолёт|Drag to rotate|Барои гардондан кашед
+НОС САМОЛЁТА|FRONT|ПЕШИ ҲАВОПАЙМО
+ПО ХОДУ ДВИЖЕНИЯ|FORWARD|САМТИ ҲАРАКАТ
+С Ц Е Н А|STAGE|САҲНА
+ЭКОНОМ|ECONOMY|ИҚТИСОДӢ
+БИЗНЕС|BUSINESS|ТИҶОРАТӢ
+ПАРТЕР|STALLS|ПАРТЕР
+ВАГОН|CARRIAGE|ВАГОН
+1 БИЛЕТ|1 TICKET|1 ЧИПТА
+Место за вами ещё|Time left|Вақти боқимонда
+Учебная оплата · деньги не списываются|Demo payment · no charge|Пардохти омӯзишӣ · пул ситонида намешавад
+Бронь истекла|Reservation expired|Муҳлат гузашт
+Бронь недоступна|Reservation unavailable|Банд кардан имкон надорад
+Статистика|Statistics|Омор
+ПАНЕЛЬ АДМИНИСТРАТОРА|ADMIN PANEL|ПАНЕЛИ МУДИР
+Всё время|All time|Ҳамаи давраҳо
+За 30 дней|Last 30 days|30 рӯзи охир
+За 7 дней|Last 7 days|7 рӯзи охир
+Обновить|Refresh|Навсозӣ
+Микросервисы|Microservices|Микрохидматҳо
+Работает|Online|Фаъол
+Недоступен|Offline|Дастнорас
+Мониторинг недоступен|Monitoring unavailable|Мониторинг дастнорас аст
+КОНТРОЛЬ ВХОДА|ENTRY CONTROL|НАЗОРАТИ ВУРУД
+Прошли|Admitted|Ворид шуданд
+из|of|аз
+Сканировать QR|Scan QR|Скан кардани QR
+Выбрать фото|Select photo|Интихоби акс
+Наведите камеру на QR-билет или загрузите снимок экрана.|Scan a ticket or upload a screenshot.|Камераро ба рамз равона кунед ё аксро интихоб кунед.
+Проданные билеты|Tickets sold|Чиптаҳои фурӯхташуда
+Отменено|Cancelled|Бекоршуда
+Доля отмен|Cancellation rate|Ҳиссаи бекоршавӣ
+Выручка по билетам|Ticket revenue|Даромад аз чиптаҳо
+Билеты по событиям|Tickets by event|Чиптаҳо аз рӯйи чорабинӣ
+Пять лидеров по числу заказов|Top five by orders|Панҷ пешсаф аз рӯйи фармоиш
+Статусы билетов|Ticket status|Ҳолати чиптаҳо
+Проданные|Sold|Фурӯхташуда
+Все события с заказами|Events with orders|Чорабиниҳо бо фармоиш
+Событие|Event|Чорабинӣ
+Выручка|Revenue|Даромад
+Этот билет уже использован.|This ticket has already been used.|Ин чипта аллакай истифода шудааст.
+Остановить|Stop|Қатъ
+Проверяем билет…|Checking ticket…|Санҷиши чипта…
+Проверяем доступ…|Checking access…|Санҷиши дастрасӣ…
+За этот период билетов нет.|No tickets for this period.|Дар ин давра чипта нест.
+Статистика доступна только администраторам.|Admins only.|Танҳо барои мудирон.
+Войти в другой аккаунт →|Switch account →|Ба ҳисоби дигар ворид шавед →
+Билеты на события и поездки|Events and travel|Чорабиниҳо ва сафарҳо
+Открыть афишу ↗|Explore ↗|Афиша ↗
+Ticketon за 42 секунды|Ticketon in 42 seconds|Ticketon дар 42 сония
+▶ Смотреть|▶ Watch|▶ Тамошо
+Как устроена покупка|How it works|Тарзи харид
+Вход в аккаунт|Sign in|Вуруд
+Проверка мест|Seat availability|Санҷиши ҷойҳо
+Проект на GitHub ↗|Project on GitHub ↗|Лоиҳа дар GitHub ↗
+Скопировать ссылку|Copy link|Нусхаи пайванд
+Как купить билет|How to buy a ticket|Тарзи харидани чипта
+Выбрать событие ↗|Choose an event ↗|Интихоби чорабинӣ ↗`
+const words=new Map(lines.split('\n').map(row=>{const [ru,en,tg]=row.split('|');return [ru,lang==='en'?en:tg]}))
+const snippets=[
+ ['ВЫСТАВКИ','EXHIBITIONS','НАМОИШГОҲҲО'],['Выставки /','Exhibitions /','Намоишгоҳҳо /'],['Концерты /','Concerts /','Консертҳо /'],
+ ['Самолёт /','Flight /','Ҳавопаймо /'],['Поезд /','Train /','Қатора /'],['Театр /','Theatre /','Театр /'],
+ ['БИЗНЕС-ДЖЕТ','PRIVATE JET','ҲАВОПАЙМОИ ХУСУСӢ'],['ВАГОН 04','CARRIAGE 04','ВАГОН 04'],
+ ['1 билет','1 ticket','1 чипта'],['Дата покупки','Purchase date','Санаи харид'],
+ ['Осталось:','Available:','Боқӣ монд:'],['Билет №','Ticket #','Чиптаи №'],['Ряд ','Row ','Қатор '],['Место ','Seat ','Ҷой '],
+ ['Оплатить ','Pay ','Пардохт '],['Купить за ','Buy for ','Харидан '],[' оформлен',' issued',' омода шуд'],
+ ['Проход разрешён','Entry allowed','Вуруд иҷозат аст'],['Подтверждён','Confirmed','Тасдиқ шуд'],['Использован','Used','Истифодашуда'],
+ ['Отменён','Cancelled','Бекоршуда'],['Всего оформлено','Total issued','Ҳамагӣ'],['SMTP настроен','SMTP configured','SMTP танзим шудааст'],
+ ['SMTP отключён','SMTP off','SMTP хомӯш аст'],['АВИАБИЛЕТ','FLIGHT','ЧИПТАИ ҲАВОПАЙМО'],['ЖД БИЛЕТ','TRAIN','ЧИПТАИ ҚАТОРА'],
+ ['ДЕМО','DEMO','НАМОИШ'],['КОНЦЕРТ','CONCERT','КОНСЕРТ'],['ПОЕЗД','TRAIN','ҚАТОРА'],['АВИА','AIR','ПАРВОЗ'],
+ ['Афиша','Explore','Афиша'],['Профиль','Profile','Профил'],['Войти','Sign in','Ворид шудан'],['Регистрация','Registration','Сабти ном'],
+ ['Статистика','Statistics','Омор'],['О нас','About','Дар бораи мо'],['Как пользоваться','Guide','Роҳнамо'],['Мои билеты','My tickets','Чиптаҳои ман']
+]
+function convert(value){
+ const key=value.trim().replace(/\s+/g,' ')
+ if(!/[А-Яа-яЁё]/.test(key))return value
+ let text=words.get(key)
+ if(!text){
+   text=key
+   for(const [ru,en,tg] of snippets)text=text.replaceAll(ru,lang==='en'?en:tg)
+   if(text===key)return value
+ }
+ return value.replace(value.trim(),()=>text)
+}
+const seen=new WeakMap()
+function localize(root){
+ if(root.nodeType===3){
+   if(seen.get(root)===root.data||root.parentElement?.closest('script,style,svg,textarea,[translate=no]'))return
+   const next=convert(root.data)
+   seen.set(root,next)
+   if(next!==root.data)root.data=next
+   return
+ }
+ if(root.nodeType!==1||root.matches('script,style,svg,canvas,[translate=no]'))return
+ for(const attr of ['aria-label','placeholder','title']){
+   const value=root.getAttribute(attr)
+   if(value&&value!==convert(value))root.setAttribute(attr,convert(value))
+ }
+ for(const child of root.childNodes)localize(child)
+}
+document.addEventListener('DOMContentLoaded',()=>{
+ const nav=document.querySelector('nav')
+ if(!nav)return
+ const select=document.createElement('select')
+ select.id='ticket-language'
+ select.setAttribute('aria-label','Язык / Language / Забон')
+ for(const [key,label] of [['ru','RU'],['tg','TJ'],['en','EN']])select.add(new Option(label,key,false,key===lang))
+ select.onchange=()=>{localStorage.setItem('ticketon.lang',select.value);location.reload()}
+ nav.append(select)
+ const css=document.createElement('style')
+ css.textContent='#ticket-language{display:block;position:static;opacity:1;pointer-events:auto;width:62px;height:34px;padding:0 6px;background:#eef1ff;color:#172048;border:1px solid #ccd3ff;border-radius:18px;font:600 13px Arial;appearance:auto;flex:none;cursor:pointer} @media(max-width:650px){nav:has(#ticket-language){gap:8px;flex-wrap:wrap;height:auto;min-height:58px;padding:8px 0}#ticket-language{width:52px;padding:0 3px}}'
+ document.head.append(css)
+ if(lang==='ru')return
+ localize(document.documentElement)
+ new MutationObserver(records=>{
+   for(const r of records){
+     if(r.type==='childList')r.addedNodes.forEach(localize)
+     else localize(r.target)
+   }
+ }).observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','title']})
+})
+})()

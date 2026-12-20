@@ -29,7 +29,18 @@ async def test_local_smtp(monkeypatch):
         monkeypatch.setattr(settings, "smtp_user", "")
         monkeypatch.setattr(settings, "smtp_password", "")
         await send_confirmation("student@example.com", 42, 10, "45.00", "TJS")
-    assert len(messages) == 1
+        from types import SimpleNamespace
+        t = SimpleNamespace(id=43, seat="1-1", price=45, currency="TJS", event_title="Душанбе")
+        for lang in ("ru", "tg", "en"):
+            await send_confirmation("student@example.com", 43, 10, "45.00", "TJS",
+                                    document=(t, "TK1.43."+"0"*64, lang))
+    assert len(messages) == 4
+    for message in messages[1:]:
+        part, = message.iter_attachments()
+        assert part.get_filename() == "ticketon-43.pdf"
+        assert part.get_payload(decode=True).startswith(b"%PDF-")
+    assert "Чипта" in messages[2]["Subject"]
+    assert "Ticket #" in messages[3]["Subject"].replace("№","#")
     assert "№42" in messages[0]["Subject"]
     assert "45.00 TJS" in messages[0].get_content()
     assert messages[0]["To"] == "student@example.com"

@@ -69,7 +69,7 @@ async def inventory(http, event_id, token, delta, operation):
     )
 
 
-async def send_confirmation(email, ticket_id, event_id, price, currency, seat=None):
+async def send_confirmation(email, ticket_id, event_id, price, currency, seat=None, document=None):
     if not settings.smtp_host:
         return
     try:
@@ -81,12 +81,27 @@ async def send_confirmation(email, ticket_id, event_id, price, currency, seat=No
         msg.set_content(
             f"Покупка подтверждена. Билет №{ticket_id}, мероприятие №{event_id}.{position} Сумма {price} {currency}."
         )
+        if document:
+            from .document import ticket_pdf
+            lang = document[2]
+            subject, body = {
+                "ru": ("Билет", "Ваш билет с QR-кодом в приложенном PDF. Учебная покупка."),
+                "tg": ("Чипта", "Чиптаи шумо бо QR-рамз дар файли PDF аст. Хариди омӯзишӣ."),
+                "en": ("Ticket", "Your QR ticket is attached as a PDF. Training purchase."),
+            }[lang]
+            msg.replace_header("Subject", f"Ticketon · {subject} №{ticket_id}")
+            msg.set_content(f"{body} {price} {currency}")
+            msg.add_attachment(await asyncio.to_thread(ticket_pdf, *document),
+                               maintype="application", subtype="pdf",
+                               filename=f"ticketon-{ticket_id}.pdf")
         await aiosmtplib.send(
             msg,
             hostname=settings.smtp_host,
             port=settings.smtp_port,
             username=settings.smtp_user or None,
             password=settings.smtp_password or None,
+            use_tls=settings.smtp_port == 465,
+            start_tls=True if settings.smtp_user and settings.smtp_port != 465 else None,
             timeout=8,
         )
     except Exception:

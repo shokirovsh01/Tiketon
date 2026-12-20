@@ -18,9 +18,9 @@ async function api(path){
   return body
 }
 const price = event => Number(event.price)
-  ? Number(event.price).toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+event.currency
+  ? Number(event.price).toLocaleString((window.ticketLocale||'ru-RU'),{maximumFractionDigits:2})+' '+event.currency
   : 'Бесплатно'
-const when = (event,options) => new Date(event.date_time).toLocaleString('ru-RU',{timeZone:ZONE,...options})
+const when = (event,options) => new Date(event.date_time).toLocaleString((window.ticketLocale||'ru-RU'),{timeZone:ZONE,...options})
 const past = event => new Date(event.date_time) < new Date()
 const kind = event => CATEGORIES[event.category]||event.category
 
@@ -161,7 +161,7 @@ function showList(){
     button.classList.toggle('weekend',[0,6].includes(day.getUTCDay()))
     for(const [tag,options] of [['small',{weekday:'short'}],['b',{day:'numeric'}],['small',{month:'short'}]]){
       const part = document.createElement(tag)
-      part.textContent = day.toLocaleDateString('ru-RU',{timeZone:'UTC',...options})
+      part.textContent = day.toLocaleDateString((window.ticketLocale||'ru-RU'),{timeZone:'UTC',...options})
       button.append(part)
     }
     button.onclick = ()=>setFilter({date:filters.date===button.value?'':button.value})

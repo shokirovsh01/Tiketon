@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s)
-const fmt=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})
+const fmt=n=>n.toLocaleString((window.ticketLocale||'ru-RU'),{maximumFractionDigits:2})
 const charts=[]
 const palette=[0x3957ff,0xff815a]
 function chart(id,data){
@@ -312,3 +312,38 @@ $('#photo').onchange=async e=>{
 }
 window.addEventListener('pagehide',stopCamera)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera()})
+
+let checking=false
+async function monitor(){
+  if(checking||document.hidden)return
+  checking=true
+  const names={user:'User Service',event:'Event Service',ticket:'Ticket Service'}
+  const host=$('#checks')
+  try{
+    const r=await fetch('/tickets/admin/health',{
+      headers:{Authorization:'Bearer '+(sessionStorage.access_token||'')},
+      cache:'no-store',signal:AbortSignal.timeout(9000)
+    })
+    if(!r.ok)throw Error()
+    const data=await r.json()
+    host.replaceChildren()
+    for(const check of data.services){
+      const tile=document.createElement('div')
+      tile.className=check.ok?'healthy':'offline'
+      const title=document.createElement('b')
+      title.textContent=names[check.service]
+      const state=document.createElement('span')
+      state.textContent=check.ok?'Работает':'Недоступен'
+      tile.append(title,state,document.createTextNode(' '+check.ms+' ms'))
+      host.append(tile)
+    }
+    $('#checked').textContent=(data.smtp?'SMTP настроен':'SMTP отключён')+' · '+new Date().toLocaleTimeString(window.ticketLocale)
+  }catch{
+    host.replaceChildren()
+    $('#checked').textContent='Мониторинг недоступен'
+  }finally{checking=false}
+}
+monitor()
+setInterval(monitor,15000)
+document.addEventListener('visibilitychange',monitor)
+$('#refresh').addEventListener('click',monitor)

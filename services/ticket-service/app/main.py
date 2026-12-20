@@ -1,3 +1,5 @@
+import asyncio
+import time
 import hmac
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -8,7 +10,8 @@ import httpx
 import jwt
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Security
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from .document import ticket_pdf
 from fastapi.security import HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -111,7 +114,11 @@ async def health(db: AsyncSession = Depends(get_db)):
 Identifier = Annotated[int, Field(ge=1, le=2147483647)]
 
 
+Language = Literal["ru", "tg", "en"]
+
+
 class Purchase(BaseModel):
+    lang: Language = "ru"
     event_id: Identifier
     seat: str | None = Field(None, pattern=r"^[1-6]-([1-9]|1[0-2])$")
 
@@ -341,11 +348,12 @@ async def purchase(
     if hold:
         await db.commit()
         return reservation(ticket)
-    return await complete(db, http, token, ticket, user, tasks)
+    return await complete(db, http, token, ticket, user, tasks, body.lang)
 
 
-async def complete(db, http, token, ticket, user, tasks):
+async def complete(db, http, token, ticket, user, tasks, lang):
     await change_inventory(db, http, token, ticket, -1)
+    info = await event_summary(http, ticket, token) if settings.smtp_host else ""
     tasks.add_task(
         send_confirmation,
         user["email"],
@@ -354,12 +362,13 @@ async def complete(db, http, token, ticket, user, tasks):
         ticket.price,
         ticket.currency or "TJS",
         ticket.seat,
+        document=(ticket, pass_code(ticket), lang, info),
     )
     return ticket
 
 
 @app.post("/tickets/{id}/demo-pay", response_model=Receipt)
-async def pay(id: Identifier, tasks: BackgroundTasks, auth=Depends(identity),
+async def pay(id: Identifier, tasks: BackgroundTasks, lang: Language = "ru", auth=Depends(identity),
               key: str = Header(alias="Idempotency-Key"),
               db: AsyncSession = Depends(get_db), http: httpx.AsyncClient = Depends(client)):
     uid, token = auth
@@ -376,7 +385,7 @@ async def pay(id: Identifier, tasks: BackgroundTasks, auth=Depends(identity),
     if not ticket or ticket.status != "held" or remaining(ticket) <= 0:
         raise HTTPException(409, "HOLD_EXPIRED")
     ticket.created_at = datetime.now(timezone.utc)
-    return await complete(db, http, token, ticket, user, tasks)
+    return await complete(db, http, token, ticket, user, tasks, lang)
 
 
 @app.delete("/tickets/{id}/hold")
@@ -507,3 +516,50 @@ async def statistics(
         },
         headers={"Cache-Control": "private, no-store"},
     )
+
+async def event_summary(http, ticket, token):
+    try:
+        event = await request(http, "GET", f"{settings.event_service_url}/events/{ticket.event_id}", token)
+        start = datetime.fromisoformat(event["date_time"]).astimezone(timezone(timedelta(hours=5)))
+        return start.strftime("%d.%m.%Y   %H:%M UTC+5") + "   ·   " + str(event.get("venue_name") or "")
+    except (HTTPException, TypeError, ValueError, KeyError, OverflowError):
+        # A venue outage must not prevent access to a paid ticket.
+        return ""
+
+
+@app.get("/tickets/{id}/pdf")
+async def download_pdf(http: httpx.AsyncClient = Depends(client), *, id: Identifier, lang: Language = "ru", auth=Depends(identity),
+                       db: AsyncSession = Depends(get_db)):
+    ticket = await find_ticket(db, auth[0], id)
+    if ticket.status != "confirmed":
+        raise HTTPException(409, "INVALID_PASS")
+    info = await event_summary(http, ticket, auth[1])
+    data = await asyncio.to_thread(ticket_pdf, ticket, pass_code(ticket), lang, info)
+    return Response(data, media_type="application/pdf", headers={
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": f'attachment; filename="ticketon-{id}.pdf"',
+    })
+
+
+@app.get("/tickets/admin/health")
+async def services(auth=Depends(identity), db: AsyncSession = Depends(get_db),
+                   http: httpx.AsyncClient = Depends(client)):
+    await require_admin(http, auth)
+
+    async def probe(name, url=None):
+        start = time.monotonic()
+        try:
+            async with asyncio.timeout(3):
+                if url:
+                    response = await http.get(url.rstrip("/") + "/health", timeout=2)
+                    ok = response.is_success and response.json() == {"status": "ok"}
+                else:
+                    ok = (await health(db))["status"] == "ok"
+        except (httpx.HTTPError, ValueError, SQLAlchemyError, TimeoutError, HTTPException):
+            ok = False
+        return {"service": name, "ok": ok, "ms": round((time.monotonic() - start) * 1000)}
+
+    data = await asyncio.gather(probe("user", settings.user_service_url),
+                                probe("event", settings.event_service_url), probe("ticket"))
+    return JSONResponse({"services": data, "smtp": bool(settings.smtp_host)},
+                        headers={"Cache-Control": "no-store"})

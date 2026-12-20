@@ -77,8 +77,8 @@ function openHall(event){
     $('.proscenium').textContent=flight?'НОС САМОЛЁТА':'ПО ХОДУ ДВИЖЕНИЯ'
     $('.tray small').textContent=vip?'ЧАСТНЫЙ РЕЙС':flight?'ЭКОНОМ':(demo||sessionStorage.training?'ВАГОН 04':'ВАГОН')
   }
-  const price=Number(event.price).toLocaleString('ru-RU')+' '+event.currency
-  const date=new Date(event.date_time).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Dushanbe'})
+  const price=Number(event.price).toLocaleString((window.ticketLocale||'ru-RU'))+' '+event.currency
+  const date=new Date(event.date_time).toLocaleString((window.ticketLocale||'ru-RU'),{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Dushanbe'})
   $('.caption h1').textContent=event.title
   $('.caption p').textContent=event.venue_name+'  ·  '+date
   $('.caption small').textContent=(vip?'БИЗНЕС-ДЖЕТ':flight?'АВИАБИЛЕТ':rail?'ЖД БИЛЕТ':'КОНЦЕРТ')+'  /  '+(vehicle&&(demo||sessionStorage.training)?'ДЕМО':event.city.toUpperCase())
@@ -154,7 +154,7 @@ function openHall(event){
         show(event.title,[date,event.venue_name,seatText(seat)].join(' · '),'Оплатить '+hold.price+' '+(event.currency||'TJS'),async()=>{
           paying=true
           try{
-            const receipt=await api('/tickets/'+hold.id+'/demo-pay','POST',{},key)
+            const receipt=await api('/tickets/'+hold.id+'/demo-pay?lang='+document.documentElement.lang,'POST',{},key)
             done=true
             sessionStorage.removeItem(keyName)
             finishOrder(receipt.id)

@@ -94,7 +94,7 @@ async function card(ticket,version){
   if(!ticket && ['jazz-72','flight-36','private-8','rail-24'].includes(event.seat_layout))return openHall(event)
   const el=$('#ticket').content.firstElementChild.cloneNode(true)
   const cost=(ticket?.price??event.price)+' '+event.currency
-  const date=event.date_time?new Date(event.date_time).toLocaleString('ru-RU',{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Dushanbe'}):''
+  const date=event.date_time?new Date(event.date_time).toLocaleString((window.ticketLocale||'ru-RU'),{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Dushanbe'}):''
   poster(el,event)
   el.querySelector('label').textContent=ticket?(cancelled?'Отменён':ticket.status==='used'?'Использован':'Подтверждён')+'  /  №'+ticket.id:'Входной билет'
   el.querySelector('h2').textContent=event.title
@@ -128,7 +128,27 @@ async function card(ticket,version){
           target.innerHTML=qr.createSvgTag(6,24)
           const hint=document.createElement('small')
           hint.textContent='Покажите код при входе · один проход'
-          target.append(hint)
+          const download=document.createElement('button')
+          download.className='primary'
+          download.textContent='Скачать PDF'
+          download.onclick=async()=>{
+            download.disabled=true
+            try{
+              const response=await fetch('/tickets/'+t.id+'/pdf?lang='+document.documentElement.lang,{
+                headers:{Authorization:'Bearer '+sessionStorage.access_token}
+              })
+              if(!response.ok||!response.headers.get('content-type')?.includes('application/pdf'))throw Error()
+              const link=document.createElement('a')
+              link.href=URL.createObjectURL(await response.blob())
+              link.download='ticketon-'+t.id+'.pdf'
+              document.body.append(link)
+              link.click()
+              link.remove()
+              setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+            }catch{hint.textContent='Не удалось скачать билет'}
+            finally{download.disabled=false}
+          }
+          target.append(hint,download)
         }
       }else{
         const storageKey='order.'+id
@@ -140,7 +160,7 @@ async function card(ticket,version){
           }
           else{
             const key=sessionStorage[storageKey] ||= crypto.randomUUID()
-            issued=(await api('/tickets','POST',{event_id:id},key)).id
+            issued=(await api('/tickets','POST',{event_id:id,lang:document.documentElement.lang},key)).id
             sessionStorage.removeItem(storageKey)
           }
           finishOrder(issued)
