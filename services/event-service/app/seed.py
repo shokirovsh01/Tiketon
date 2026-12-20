@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.db.session import engine, sessions
 from app.models import Event, Venue
 from app.schemas import as_utc
+from app.services.cache import cache
 
 VENUES = {
     "navruz": ("Кохи Навруз", "Dushanbe", "пр. Исмоили Сомони", 1200),
@@ -63,8 +64,11 @@ async def main():
     try:
         async with sessions() as db:
             created = await seed(db)
+        if created:
+            await cache.invalidate()
         print("Тестовые данные добавлены" if created else "База уже заполнена")
     finally:
+        await cache.close()
         await engine.dispose()
 
 

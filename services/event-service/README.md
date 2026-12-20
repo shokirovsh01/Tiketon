@@ -1,8 +1,8 @@
 # Ticketon · Event Service
 
 Часть студента 2. Хранит площадки и мероприятия, ищет мероприятия и управляет остатком билетов.
-Python 3.12, FastAPI, SQLAlchemy async, PostgreSQL, Alembic. Порт 8002.
-Реализован этап 1 ТЗ. Кэш Redis относится к этапу 2 и пока не подключён.
+Python 3.12, FastAPI, SQLAlchemy async, PostgreSQL, Alembic, Redis. Порт 8002.
+Реализованы этапы 1 и 2 ТЗ.
 
 Все команды выполняются из `services/event-service`.
 
@@ -19,7 +19,7 @@ Swagger: http://localhost:8002/docs. Без Docker, в активированн�
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-docker compose up -d event-db
+docker compose up -d event-db event-redis
 python -m alembic upgrade head
 python -m app.seed
 python -m uvicorn app.main:app --port 8002
@@ -41,6 +41,14 @@ python -m uvicorn app.main:app --port 8002
 **Мероприятие** возвращается по контракту 4.2: `price` числом, `date_time` в UTC. При создании и обновлении передаются `venue_id`, `title`, `category`, `date_time` с часовым поясом, `total_tickets`, `price`, `currency` (по умолчанию `TJS`). `available_tickets` напрямую не задаётся: при изменении `total_tickets` число проданных билетов сохраняется.
 
 **Ошибки** имеют единый формат из раздела 3.6, включая 404, 405, 422 и 500.
+
+## Кэш поиска
+
+Ответы `GET /events` хранятся в Redis 60 секунд (`CACHE_TTL_SECONDS`). Повторный такой же поиск не обращается к базе. Заголовок ответа `X-Cache` показывает `HIT` или `MISS`, без Redis его нет.
+
+- Создание, изменение и удаление мероприятия, а также изменение площадки сбрасывают кэш сразу.
+- Покупка и возврат билета кэш **не** сбрасывают, иначе при активных продажах он был бы бесполезен. Поэтому `available_tickets` в результатах поиска может отставать до 60 секунд. `GET /events/{id}` и `PATCH` всегда работают с базой, так что лишний билет продать нельзя.
+- Если Redis недоступен или `REDIS_URL` пуст, поиск выполняется в базе. Если Redis пропал в момент сброса, старые результаты живут не дольше TTL.
 
 ## Изменение остатка
 
@@ -81,6 +89,8 @@ python -m pytest -q
 ```powershell
 $env:EVENT_TEST_DB = "postgresql+asyncpg://event:event@localhost:5433/events_test"
 ```
+
+Тесты кэша по умолчанию работают с заменой Redis в памяти. Чтобы проверить настоящий сервер, задайте `$env:EVENT_TEST_REDIS = "redis://localhost:6380/0"`. Тесты пишут только под своим случайным префиксом.
 
 ## Согласовать с командой
 

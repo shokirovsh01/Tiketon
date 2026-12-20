@@ -19,17 +19,28 @@ from app.schemas import (
     VenuePage,
 )
 from app.services import events, venues
+from app.services.cache import SearchCache, get_cache
 
 router = APIRouter()
 DB = Annotated[AsyncSession, Depends(get_db)]
+Cache = Annotated[SearchCache, Depends(get_cache)]
 PathId = Annotated[int, Path(ge=1, le=MAX_INT)]
 admin_only = [Depends(require_admin)]
 
 
 @router.get("/events", response_model=EventPage, tags=["events"])
-async def search(filters: Annotated[EventFilters, Query()], db: DB):
-    items, total = await events.search_events(db, filters)
-    return {"items": items, "total": total, "page": filters.page, "size": filters.size}
+async def search(filters: Annotated[EventFilters, Query()], db: DB, cache: Cache):
+    key = await cache.key(filters)
+    body = await cache.get(key)
+    state = "HIT"
+    if body is None:
+        state = "MISS"
+        items, total = await events.search_events(db, filters)
+        page = EventPage(items=items, total=total, page=filters.page, size=filters.size)
+        body = page.model_dump_json().encode()
+        await cache.set(key, body)
+    headers = {"X-Cache": state} if key else None
+    return Response(body, media_type="application/json", headers=headers)
 
 
 @router.get("/events/{id}", response_model=EventOut, tags=["events"])
@@ -44,22 +55,27 @@ async def read_event(id: PathId, db: DB):
     dependencies=admin_only,
     tags=["events"],
 )
-async def create_event(body: EventIn, db: DB):
-    return await events.create_event(db, body)
+async def create_event(body: EventIn, db: DB, cache: Cache):
+    event = await events.create_event(db, body)
+    await cache.invalidate()
+    return event
 
 
 @router.put(
     "/events/{id}", response_model=EventOut, dependencies=admin_only, tags=["events"]
 )
-async def update_event(id: PathId, body: EventIn, db: DB):
-    return await events.update_event(db, id, body)
+async def update_event(id: PathId, body: EventIn, db: DB, cache: Cache):
+    event = await events.update_event(db, id, body)
+    await cache.invalidate()
+    return event
 
 
 @router.delete(
     "/events/{id}", status_code=204, dependencies=admin_only, tags=["events"]
 )
-async def delete_event(id: PathId, db: DB):
+async def delete_event(id: PathId, db: DB, cache: Cache):
     await events.delete_event(db, id)
+    await cache.invalidate()
     return Response(status_code=204)
 
 
@@ -112,8 +128,11 @@ async def create_venue(body: VenueIn, db: DB):
 @router.put(
     "/venues/{id}", response_model=VenueOut, dependencies=admin_only, tags=["venues"]
 )
-async def update_venue(id: PathId, body: VenueIn, db: DB):
-    return await venues.update_venue(db, id, body)
+async def update_venue(id: PathId, body: VenueIn, db: DB, cache: Cache):
+    venue = await venues.update_venue(db, id, body)
+    # Название и город площадки входят в результаты поиска.
+    await cache.invalidate()
+    return venue
 
 
 @router.delete(

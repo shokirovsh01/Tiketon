@@ -5,6 +5,7 @@ os.environ.update(
     DATABASE_URL="sqlite+aiosqlite://",
     JWT_SECRET_KEY="test" * 10,
     INTERNAL_API_KEY="",
+    REDIS_URL="",
     APP_TIMEZONE="Asia/Dushanbe",
 )
 
