@@ -1,6 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import DateTime, Index, Numeric, String, func, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -13,6 +14,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str
     user_service_url: str = "http://localhost:8001"
     event_service_url: str = "http://localhost:8002"
+    internal_api_key: str = Field(default="", pattern=r"^[!-~]*$", repr=False)
     smtp_host: str = ""
     smtp_port: int = 2525
     smtp_user: str = ""
