@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Афиша — Ticketon</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/event-assets/events.css">
+<header><nav>
+  <a class="brand" href="/events/"><i></i>ticketon</a>
+  <a class="active" href="/events/">Афиша</a>
+  <a href="/wallet/">Мои билеты</a>
+  <a id="account" href="/login/?next=%2Fevents%2F">Войти</a>
+</nav></header>
+<main>
+  <section id="list" hidden>
+    <div class="eyebrow"><span>TICKETON</span> / Афиша</div>
+    <h1>Куда пойдём?</h1>
+    <div id="categories" class="chips" role="group" aria-label="Категория"></div>
+    <div class="filters">
+      <label>Город<select id="city"><option value="">Все города</option></select></label>
+      <label>Дата<input id="date" type="date"></label>
+      <button id="clear" hidden>Сбросить</button>
+    </div>
+    <div id="days" role="group" aria-label="Ближайшие дни"></div>
+    <div id="cards" aria-live="polite"></div>
+    <div id="notice" role="status"></div>
+    <button id="more" hidden>Показать ещё</button>
+  </section>
+  <section id="event" hidden></section>
+</main>
+<template id="card">
+  <a class="card">
+    <div class="poster"><canvas width="640" height="440"></canvas><b>ticketon</b><strong></strong><small></small></div>
+    <div class="info"><span class="date"></span><h2></h2><p></p><div class="foot"><b></b><span></span></div></div>
+  </a>
+</template>
+<template id="details">
+  <a class="back" href="/events/">← Вся афиша</a>
+  <article>
+    <div class="poster"><canvas width="960" height="900"></canvas><b>ticketon</b><strong></strong><small></small></div>
+    <div class="info">
+      <span class="kind"></span><h1></h1>
+      <dl><dt>Когда</dt><dd class="date"></dd><dt>Где</dt><dd class="venue"></dd><dt>Билеты</dt><dd class="left"></dd></dl>
+      <div class="foot"><b></b><a class="buy"></a></div>
+      <p class="seats" hidden>Место можно выбрать на 3D-схеме и посмотреть вид с него.</p>
+    </div>
+  </article>
+</template>
+<script src="/event-assets/events.js"></script>
+</html>
