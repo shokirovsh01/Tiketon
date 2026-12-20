@@ -84,6 +84,7 @@ function syncFilters(){
   const query = new URLSearchParams(Object.entries(filters).filter(([,value])=>value)).toString()
   history.replaceState(null,'','/events/'+(query&&'?'+query))
   $('#city').value = filters.city
+  $('#city').dispatchEvent(new Event('sync'))
   $('#date').value = filters.date
   $('#clear').hidden = !query
   for(const button of document.querySelectorAll('#categories button'))

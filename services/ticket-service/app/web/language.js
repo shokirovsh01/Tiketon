@@ -287,6 +287,104 @@ function localize(root){
  }
  for(const child of root.childNodes)localize(child)
 }
+const stylesheet=document.createElement('link')
+stylesheet.rel='stylesheet'
+stylesheet.href='/wallet/selects.css'
+document.head.append(stylesheet)
+function enhanceSelect(source,isLanguage){
+ const trigger=document.createElement('button')
+ trigger.type='button'
+ trigger.id=source.id+'-button'
+ trigger.className=isLanguage?'tk-language':'tk-city'
+ const menu=document.createElement('div')
+ menu.id=source.id+'-list'
+ menu.className='tk-options'
+ menu.hidden=true
+ menu.setAttribute('role','listbox')
+ const label=isLanguage?{ru:'Язык',en:'Language',tg:'Забон'}[lang]:{ru:'Город',en:'City',tg:'Шаҳр'}[lang]
+ menu.setAttribute('aria-label',label)
+ trigger.setAttribute('aria-haspopup','listbox')
+ trigger.setAttribute('aria-controls',menu.id)
+ trigger.setAttribute('aria-expanded','false')
+ const names={ru:'Русский',tg:'Тоҷикӣ',en:'English'}
+ const globe='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>'
+ const arrow='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>'
+ function sync(){
+   const option=source.selectedOptions[0]||source.options[0]
+   trigger.setAttribute('aria-label',label+' · '+(isLanguage?names[option.value]:option.text))
+   if(isLanguage){
+     trigger.innerHTML=globe+option.text+arrow
+   }else trigger.textContent=option.text
+ }
+ source.hidden=true
+ source.after(trigger)
+ document.body.append(menu)
+ sync()
+ new MutationObserver(sync).observe(source,{childList:true,characterData:true,subtree:true})
+ source.addEventListener('change',sync)
+ source.addEventListener('sync',sync)
+ function close(focus=false){
+   menu.hidden=true
+   trigger.setAttribute('aria-expanded','false')
+   if(focus)trigger.focus({preventScroll:true})
+ }
+ function position(){
+   if(menu.hidden)return
+   const r=trigger.getBoundingClientRect()
+   const width=Math.min(innerWidth-24,Math.max(206,isLanguage?0:r.width))
+   menu.style.width=width+'px'
+   menu.style.left=Math.max(12,Math.min(innerWidth-width-12,isLanguage?r.right-width:r.left))+'px'
+   const below=innerHeight-r.bottom-18
+   const up=below<Math.min(280,menu.scrollHeight)&&r.top>below
+   menu.style.maxHeight=Math.min(300,Math.max(70,up?r.top-18:below))+'px'
+   menu.style.top=(up?r.top-menu.offsetHeight-7:r.bottom+7)+'px'
+ }
+ function open(){
+   menu.replaceChildren()
+   for(const o of source.options){
+     const item=document.createElement('button')
+     item.type='button'
+     item.tabIndex=-1
+     item.setAttribute('role','option')
+     item.setAttribute('aria-selected',String(o.selected))
+     if(isLanguage){
+       const badge=document.createElement('b')
+       badge.textContent=o.text
+       item.append(badge)
+     }
+     item.append(isLanguage?names[o.value]:o.text)
+     item.onclick=()=>{
+       close(true)
+       if(source.value===o.value)return
+       source.value=o.value
+       source.dispatchEvent(new Event('change',{bubbles:true}))
+     }
+     menu.append(item)
+   }
+   trigger.setAttribute('aria-expanded','true')
+   menu.hidden=false
+   position()
+   const current=menu.children[Math.max(0,source.selectedIndex)]
+   current.focus({preventScroll:true})
+   menu.scrollTop=Math.max(0,current.offsetTop-menu.clientHeight/2)
+ }
+ trigger.onclick=()=>menu.hidden?open():close(true)
+ trigger.onkeydown=e=>{
+   if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();open()}
+ }
+ menu.onkeydown=e=>{
+   const i=[...menu.children].indexOf(document.activeElement)
+   const n=menu.children.length
+   const next={ArrowDown:(i+1)%n,ArrowUp:(i+n-1)%n,Home:0,End:n-1}[e.key]
+   if(next!==undefined){e.preventDefault();menu.children[next].focus()}
+   if(e.key==='Escape'||e.key==='Tab'){close(true)}
+ }
+ for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{
+   if(!menu.hidden&&!trigger.contains(e.target)&&!menu.contains(e.target))close()
+ })
+ window.addEventListener('resize',position)
+ window.addEventListener('scroll',position,{passive:true})
+}
 document.addEventListener('DOMContentLoaded',()=>{
  const nav=document.querySelector('nav')
  if(!nav)return
@@ -296,9 +394,9 @@ document.addEventListener('DOMContentLoaded',()=>{
  for(const [key,label] of [['ru','RU'],['tg','TJ'],['en','EN']])select.add(new Option(label,key,false,key===lang))
  select.onchange=()=>{localStorage.setItem('ticketon.lang',select.value);location.reload()}
  nav.append(select)
- const css=document.createElement('style')
- css.textContent='#ticket-language{display:block;position:static;opacity:1;pointer-events:auto;width:62px;height:34px;padding:0 6px;background:#eef1ff;color:#172048;border:1px solid #ccd3ff;border-radius:18px;font:600 13px Arial;appearance:auto;flex:none;cursor:pointer} @media(max-width:650px){nav:has(#ticket-language){gap:8px;flex-wrap:wrap;height:auto;min-height:58px;padding:8px 0}#ticket-language{width:52px;padding:0 3px}}'
- document.head.append(css)
+ enhanceSelect(select,true)
+ const city=document.getElementById('city')
+ if(city)enhanceSelect(city,false)
  if(lang==='ru')return
  localize(document.documentElement)
  new MutationObserver(records=>{

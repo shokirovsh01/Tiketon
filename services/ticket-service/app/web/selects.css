@@ -1,0 +1,20 @@
+#ticket-language[hidden],#city[hidden],.tk-options[hidden]{display:none!important}
+nav #ticket-language-button,.location #city-button,.tk-options button{font:600 14px Arial,sans-serif;box-sizing:border-box;cursor:pointer;transition:background .16s,border-color .16s,box-shadow .16s}
+nav #ticket-language-button{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:7px;width:auto;min-width:0;height:38px;padding:0 12px;color:#182552;background:#f1f4ff;border:1px solid #dce3fa;border-radius:22px;letter-spacing:.2px}
+.tk-language svg:first-child{color:#3653ef}
+.tk-language svg:last-child{transition:transform .18s}
+.tk-language[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.location #city-button{display:block;width:100%;min-width:200px;height:48px;padding:0 38px 0 44px;background:white;border:1px solid #d9dfef;border-radius:16px;text-align:left;color:#121d38;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.location span:has(.tk-city[aria-expanded=true]):after{transform:translateY(2px) rotate(225deg)}
+nav #ticket-language-button:is(:hover,[aria-expanded=true]),.location #city-button:is(:hover,[aria-expanded=true]){border-color:#8297ff;box-shadow:0 0 0 4px #304ffe13}
+nav #ticket-language-button:focus-visible,.location #city-button:focus-visible{outline:2px solid #304ffe;outline-offset:2px}
+.tk-options{box-sizing:border-box;position:fixed;z-index:10000;background:white;padding:6px;border:1px solid #e0e6f5;border-radius:20px;box-shadow:0 18px 50px #101b4929,0 3px 8px #101b490a;overflow:auto;overscroll-behavior:contain}
+.tk-options button{display:flex;width:100%;align-items:center;gap:12px;min-height:46px;padding:9px 12px;background:white;border:none;border-radius:14px;color:#17203b;text-align:left;margin:0}
+.tk-options button b{font:700 11px Arial;color:#50618b;display:grid;place-items:center;border-radius:9px;height:28px;width:32px;background:#edf1fa}
+.tk-options button:hover{background:#f3f6fc}
+.tk-options button[aria-selected=true]{background:#edf1ff;color:#2947dc}
+.tk-options button[aria-selected=true] b{background:#304ffe;color:white}
+.tk-options button[aria-selected=true]:after{content:'';margin-left:auto;width:6px;height:11px;transform:translateY(-2px) rotate(45deg);border:solid currentColor;border-width:0 2px 2px 0}
+.tk-options button:focus-visible{outline:2px solid #748aff;outline-offset:-2px}
+@media(max-width:760px){nav:has(#ticket-language){gap:8px;flex-wrap:wrap;height:auto;min-height:58px;padding:8px 0}nav #ticket-language-button{padding:0 8px;height:34px;gap:4px;font-size:12px}.tk-language svg:first-child{display:none}.location #city-button{min-width:0;padding:0 23px 0 31px;font-size:13px}}
+@media(prefers-reduced-motion:no-preference){.tk-options:not([hidden]){animation:tk-open .17s ease-out}@keyframes tk-open{from{transform:translateY(-5px) scale(.985)}}}
