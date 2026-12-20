@@ -24,6 +24,17 @@
 <a class="go" href="/events/">Открыть афишу ↗</a></div>
 <img src="ticketon.svg" alt="" width="210" height="210">
 </div>
+<div class="promo-film">
+<h2 id="film-title">Ticketon за 42 секунды</h2>
+<div class="film-player">
+<video id="promo" aria-labelledby="film-title" controls playsinline preload="none" poster="ticketon-cover.jpg" width="1440" height="810">
+<source src="ticketon.mp4" type="video/mp4">
+<track kind="captions" src="ticketon-ru.vtt" srclang="ru" label="Русский">
+<a href="ticketon.mp4">Скачать ролик Ticketon</a>
+</video>
+<button type="button" class="film-start" hidden aria-controls="promo">▶ Смотреть</button>
+</div>
+</div>
 <h2>Как устроена покупка</h2>
 <p>Три сервиса на FastAPI обмениваются данными по HTTP. У каждого своя база PostgreSQL.</p>
 <div class="services">
@@ -49,8 +60,29 @@
 </main>
 <script>
 const about=document.querySelector('#about-panel'),guide=document.querySelector('#guide-panel')
+const film=document.querySelector('#promo'), startFilm=document.querySelector('.film-start')
+startFilm.hidden=false
+startFilm.onclick=async ()=>{
+  startFilm.disabled=true
+  startFilm.textContent='Загрузка…'
+  try{
+    // The demo gateway returns the entire file even for byte range requests.
+    if(!film.src){
+      const response=await fetch(film.querySelector('source').src)
+      if(!response.ok) throw new Error('Video unavailable')
+      const url=URL.createObjectURL(await response.blob())
+      if(!film.paused || about.hidden){URL.revokeObjectURL(url);return}
+      film.src=url
+    }
+    await film.play()
+  }catch{startFilm.hidden=true}
+  finally{startFilm.disabled=false;startFilm.textContent='▶ Смотреть'}
+}
+film.onplay=()=>{startFilm.hidden=true}
+film.onended=()=>{startFilm.hidden=false}
 function showSection(){
   const help=location.hash==='#guide'
+  if(help) document.querySelector('#promo').pause()
   about.hidden=help
   guide.hidden=!help
   document.title=(help?'Как пользоваться':'О нас')+' — Ticketon'
