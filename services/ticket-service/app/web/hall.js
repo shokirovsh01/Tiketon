@@ -91,6 +91,14 @@ function openHall(event){
   if(!demo)$('#buy').firstChild.textContent='Забронировать '
   if(demo)read().filter(t=>t.event_id===event.id&&t.status==='confirmed').forEach(t=>busy.add(t.seat))
   let selected='',scene,preview=false,map=false
+  const picked=new Set()
+  let reserving=false
+  const promo=document.createElement('input')
+  promo.id='coupon'
+  promo.placeholder='Промокод'
+  promo.maxLength=24
+  promo.setAttribute('aria-label','Промокод')
+  if(!demo)$('#buy').before(promo)
   const buttons=new Map()
   for(let r=1;r<=rows;r++){
     const row=document.createElement('div')
@@ -106,11 +114,15 @@ function openHall(event){
     $('#rows').append(row)
   }
   function choose(seat){
-    if(!event.available_tickets||busy.has(seat))return
+    if(reserving||!event.available_tickets||busy.has(seat))return
     if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
       $('#chair').animate([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:260})
     }
-    selected=seat
+    if(demo)picked.clear()
+    if(picked.has(seat))picked.delete(seat)
+    else if(picked.size<Math.min(6,event.available_tickets))picked.add(seat)
+    else {$('#hint').textContent='Лимит мест в заказе';return}
+    selected=[...picked].at(-1)||''
     preview=false
     update()
   }
@@ -125,41 +137,77 @@ function openHall(event){
     $('#view').hidden=!scene
     $('#view').disabled=!selected
     $('#view').textContent=preview?'К выбору мест':'Вид с места'
-    $('#buy').disabled=!selected||!event.available_tickets
-    $('#chair').textContent=seatText(selected)||'Выберите место'
+    $('#buy').disabled=reserving||!selected||!event.available_tickets
+    $('#chair').textContent=picked.size>1?[...picked].join(' · '):seatText(selected)||'Выберите место'
+    $('.total small').textContent=picked.size>1?'× '+picked.size:'1 БИЛЕТ'
+    $('.total b').textContent=(Number(event.price)*Math.max(1,picked.size)).toLocaleString(window.ticketLocale)+' '+event.currency
     $('#hint').textContent=(!event.available_tickets||busy.size>=rows*width)?'Мест нет':preview?'Потяните, чтобы осмотреться':map||selected?'':'Нажмите на кресло для выбора места'
     for(const [seat,btn] of buttons){
       btn.disabled=busy.has(seat)||!event.available_tickets
-      btn.setAttribute('aria-pressed',String(selected===seat))
+      btn.setAttribute('aria-pressed',String(picked.has(seat)))
     }
-    scene?.set(selected,preview,map)
+    scene?.set(selected,preview,map,picked)
   }
   $('#plan').onclick=()=>{map=true;preview=false;update()}
   $('#space').onclick=$('#reset').onclick=()=>{map=false;preview=false;update()}
   $('#view').onclick=()=>{map=false;preview=!preview;update()}
   $('#buy').onclick=async()=>{
     const seat=selected
-    const keyName='order.'+event.id+'.'+seat
+
     if(!demo){
+      if(reserving)return
+      reserving=true
       $('#buy').disabled=true
-      const key=sessionStorage[keyName] ||= crypto.randomUUID()
-      try{
-        const hold=await api('/tickets?hold=true','POST',{event_id:event.id,seat},key)
-        if(hold.status!=='held'){
-          sessionStorage.removeItem(keyName)
-          return finishOrder(hold.id)
+      const group=[...picked], holds=[]
+      const release=async()=>{
+        for(const h of holds){
+          if(h.paid)continue
+          try{
+            await api('/tickets/'+h.id+'/hold','DELETE')
+            sessionStorage.removeItem(h.name)
+          }catch{}
         }
-        const end=Date.now()+hold.seconds*1000
+      }
+      let current
+      const code=promo.value.trim()
+      try{
+        let end=Infinity
+        for(const place of group){
+          current=place
+          const name='order.'+event.id+'.'+place
+          const key=sessionStorage[name] ||= crypto.randomUUID()
+          const hold=await api('/tickets?hold=true','POST',{event_id:event.id,seat:place,promo:code},key)
+          if(hold.status!=='held'){
+            sessionStorage.removeItem(name)
+            await release()
+            return finishOrder(hold.id)
+          }
+          holds.push({...hold,key,name})
+          end=Math.min(end,Date.now()+hold.seconds*1000)
+        }
         let paying=false,done=false
-        show(event.title,[date,event.venue_name,seatText(seat)].join(' · '),'Оплатить '+hold.price+' '+(event.currency||'TJS'),async()=>{
+        const sum=holds.reduce((v,h)=>v+Math.round(Number(h.price)*100),0)/100
+        show(event.title,[date,...group.map(seatText)].join(' · '),'Оплатить '+sum.toFixed(2)+' '+(event.currency||'TJS'),async()=>{
           paying=true
           try{
-            const receipt=await api('/tickets/'+hold.id+'/demo-pay?lang='+document.documentElement.lang,'POST',{},key)
+            for(const h of holds){
+              if(h.paid)continue
+              const receipt=await api('/tickets/'+h.id+'/demo-pay?lang='+document.documentElement.lang,'POST',{},h.key)
+              h.paid=receipt.id
+              sessionStorage.removeItem(h.name)
+            }
             done=true
-            sessionStorage.removeItem(keyName)
-            finishOrder(receipt.id)
+            finishOrder(holds[0].paid)
+          }catch(err){
+            const count=holds.filter(h=>h.paid).length
+            if(count){
+              await release()
+              done=true
+              show('Оформлено '+count+' из '+holds.length,err.message,'Мои билеты',()=>finishOrder(holds[0].paid))
+            }else throw err
           }finally{paying=false}
         })
+        if(sum<Number(event.price)*group.length)$('#detail p').append(' · −'+(Number(event.price)*group.length-sum).toFixed(2)+' '+event.currency)
         const pay=$('#detail button')
         pay.className='primary'
         const card=document.createElement('div')
@@ -179,15 +227,13 @@ function openHall(event){
         dialog.addEventListener('close',async()=>{
           clearInterval(timer)
           if(done||paying)return
-          try{
-            await api('/tickets/'+hold.id+'/hold','DELETE')
-            sessionStorage.removeItem(keyName)
-          }catch{ /* A disconnected reservation expires on the server. */ }
+          await release()
         },{once:true})
       }catch(err){
+        await release()
         show('Бронь недоступна',err.message)
-        if(err.code==='SEAT_TAKEN'){busy.add(seat);selected=''}
-      }finally{update()}
+        if(err.code==='SEAT_TAKEN'){busy.add(current);picked.delete(current);selected=[...picked].at(-1)||''}
+      }finally{reserving=false;update()}
       return
     }
     show(event.title,[date,event.venue_name,seatText(seat)].join(' · '),'Купить за '+price,async()=>{

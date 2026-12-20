@@ -93,7 +93,7 @@ async function card(ticket,version){
   if(version!==revision)return
   if(!ticket && ['jazz-72','flight-36','private-8','rail-24'].includes(event.seat_layout))return openHall(event)
   const el=$('#ticket').content.firstElementChild.cloneNode(true)
-  const cost=(ticket?.price??event.price)+' '+event.currency
+  let cost=(ticket?.price??event.price)+' '+event.currency
   const date=event.date_time?new Date(event.date_time).toLocaleString((window.ticketLocale||'ru-RU'),{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Dushanbe'}):''
   poster(el,event)
   el.querySelector('label').textContent=ticket?(cancelled?'Отменён':ticket.status==='used'?'Использован':'Подтверждён')+'  /  №'+ticket.id:'Входной билет'
@@ -104,6 +104,14 @@ async function card(ticket,version){
   const button=el.querySelector('button')
   button.textContent=ticket?(!demo&&ticket.status==='confirmed'?'QR-билет ↗':'Подробнее ↗'):event.available_tickets?'Оформить →':'Мест нет'
   button.disabled=!ticket&&!event.available_tickets
+  if(!ticket&&!demo){
+    const input=document.createElement('input')
+    input.className='optional-promo'
+    input.placeholder='Промокод'
+    input.maxLength=24
+    input.setAttribute('aria-label','Промокод')
+    button.before(input)
+  }
   button.onclick=async()=>{
     try{
       if(ticket){
@@ -150,9 +158,16 @@ async function card(ticket,version){
           }
           target.append(hint,download)
           ticketEmail(target,t.id)
+          travelActions(target,t)
         }
       }else{
         const storageKey='order.'+id
+        let promo=''
+        if(!demo){
+          promo=el.querySelector('.optional-promo').value.trim()
+          const quote=await api('/tickets/me/quote','POST',{event_id:id,promo})
+          cost=quote.price+' '+event.currency
+        }
         show(event.title,date+' · 1 билет · '+cost,'Купить за '+cost,async()=>{
           let issued
           if(demo){
@@ -161,7 +176,7 @@ async function card(ticket,version){
           }
           else{
             const key=sessionStorage[storageKey] ||= crypto.randomUUID()
-            issued=(await api('/tickets','POST',{event_id:id,lang:document.documentElement.lang},key)).id
+            issued=(await api('/tickets','POST',{event_id:id,promo,lang:document.documentElement.lang},key)).id
             sessionStorage.removeItem(storageKey)
           }
           finishOrder(issued)

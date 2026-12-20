@@ -2,7 +2,15 @@
 const lang=['en','tg'].includes(localStorage.getItem('ticketon.lang'))?localStorage.getItem('ticketon.lang'):'ru'
 document.documentElement.lang=lang
 window.ticketLocale={ru:'ru-RU',en:'en-US',tg:'tg-TJ'}[lang]
-const lines=`Почта отключена. Скачайте PDF.|Email is disabled. Download the PDF.|Почта хомӯш аст. PDF-ро боргирӣ кунед.
+const lines=`Лист ожидания|Waitlist|Рӯйхати интизорӣ
+Промокоды|Promo codes|Рамзҳои тахфиф
+Промокод|Promo code|Рамзи тахфиф
+Сохранить|Save|Сабт
+Лимит мест в заказе|Seat limit reached|Ҳадди ҷойҳо расид
+Промокод недействителен.|Invalid promo code.|Рамзи тахфиф нодуруст аст.
+Подписка недоступна для этого события.|Alerts unavailable for this event.|Огоҳӣ барои ин чорабинӣ дастнорас аст.
+0% отключает код. Скидки не суммируются.|0% disables a code. Discounts do not stack.|0% рамзро хомӯш мекунад. Тахфифҳо ҷамъ намешаванд.
+Почта отключена. Скачайте PDF.|Email is disabled. Download the PDF.|Почта хомӯш аст. PDF-ро боргирӣ кунед.
 PDF можно отправить на почту из профиля.|Send a PDF to your profile email.|PDF-ро ба почтаи электронии профил фиристода метавонед.
 Отправляем PDF на вашу почту…|Sending your PDF by email…|PDF ба почтаи шумо фиристода мешавад…
 Почтовый сервер принял PDF. Проверьте почту и спам.|Mail server accepted the PDF. Check your inbox and spam.|Сервери почта PDF-ро қабул кард. Почта ва спамро санҷед.

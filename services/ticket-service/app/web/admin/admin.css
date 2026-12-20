@@ -96,3 +96,7 @@ td:first-child,th:first-child{text-align:left}th{color:#68728c;font-size:13px}
 #checks span:before{content:'● ';font-size:12px}
 #checks .healthy span{color:#08764b}
 #checks .offline span{color:#bd2940}
+#promos{margin-bottom:18px}
+#promoform{display:flex;flex-wrap:wrap;gap:10px}
+#promoform input{border-radius:14px;padding:12px;width:140px;border:1px solid #c9d2ef}
+#codes{font-weight:bold;color:#2945cb}

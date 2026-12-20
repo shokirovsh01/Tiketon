@@ -351,3 +351,15 @@ monitor()
 setInterval(monitor,15000)
 document.addEventListener('visibilitychange',monitor)
 $('#refresh').addEventListener('click',monitor)
+async function promos(body){
+  const res=await fetch('/tickets/admin/promos',{method:body?'POST':'GET',headers:{Authorization:'Bearer '+sessionStorage.access_token,'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!res.ok){$('#codes').textContent='Ошибка';return}
+  if(body)return promos()
+  $('#codes').textContent=(await res.json()).map(x=>x.code+' · '+x.percent+'%').join('    /    ')
+}
+$('#promoform').onsubmit=e=>{
+  e.preventDefault()
+  const [code,percent]=e.target.elements
+  promos({code:code.value,percent:Number(percent.value)}).catch(()=>$('#codes').textContent='Ошибка')
+}
+promos().catch(()=>{})

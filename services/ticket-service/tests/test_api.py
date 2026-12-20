@@ -494,3 +494,64 @@ async def test_missing_gmail_never_falls_back(api, monkeypatch):
     assert (await local.get(path)).json()["state"] == "disabled"
     assert (await local.post(path)).status_code == 503
     smtp.assert_not_called()
+
+
+async def test_rewards_and_promos(api):
+    local, _ = api
+    admin = {"Authorization":token(2)}
+    offer = {"code":"EXAM","percent":20}
+    path = "/tickets/admin/promos"
+    assert (await local.post(path,json=offer)).status_code == 403
+    assert (await local.post(path,json=offer,headers=admin)).status_code == 200
+    data = {"event_id":11,"seat":"1-1","promo":"exam"}
+    first = (await local.post("/tickets",json=data)).json()
+    assert first["price"] == "80.00"
+    qr = (await local.get(f"/tickets/{first['id']}/qr")).json()
+    assert (await local.post("/tickets/admin/check-in",headers=admin,json=qr)).status_code==200
+    assert (await local.get("/tickets/me/travel")).json()["points"] == 10
+    assert (await local.post("/tickets/me/quote",json={"event_id":11})).json()["price"]=="99.00"
+    assert (await local.post("/tickets/me/quote",json=data)).json()["price"]=="80.00"
+    await local.post(path,json={**offer,"percent":0},headers=admin)
+    assert (await local.post("/tickets/me/quote",json=data)).status_code==422
+
+
+async def test_alerts(api,monkeypatch):
+    from app import alerts
+    from app.db import sessions
+    from datetime import datetime,timedelta,timezone
+    local,_=api
+    now=datetime.now(timezone.utc)
+    event={"id":11,"price":"100","available_tickets":0,"title":"Душанбе → Дубай",
+           "date_time":(now+timedelta(hours=8)).isoformat()}
+    original=app.dependency_overrides[client]
+    def mock(req):
+        if req.url.path=="/users/1":return httpx.Response(200,json={"id":1,"email":"test@example.com"})
+        if req.method=="PATCH":return httpx.Response(204)
+        return httpx.Response(200,json=event)
+    monkeypatch.setattr(settings,"smtp_host","mail")
+    sent=AsyncMock(return_value="test")
+    monkeypatch.setattr(alerts,"send_confirmation",sent)
+    monkeypatch.setattr("app.main.send_confirmation",AsyncMock(return_value="test"))
+    async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as h:
+        async def dependency():
+            yield h
+        app.dependency_overrides[client]=dependency
+        url="/tickets/me/alerts"
+        body={"event":11,"kind":"wait"}
+        for _ in range(2):
+            assert (await local.post(url,json=body)).status_code==200
+        event["available_tickets"]=1
+        async with sessions.begin() as db:
+            assert await alerts.process(db,h,now+timedelta(minutes=1))
+        assert sent.await_count==1
+        body["kind"]="reminder"
+        assert (await local.post(url,json=body)).status_code==409
+        t=(await local.post("/tickets",json={"event_id":11})).json()
+        ics=await local.get(f"/tickets/{t['id']}/calendar")
+        assert "BEGIN:VEVENT" in ics.text
+        assert (await local.post(url,json=body)).status_code==200
+        async with sessions.begin() as db:
+            assert await alerts.process(db,h,now+timedelta(minutes=1))
+            assert not await alerts.process(db,h,now+timedelta(minutes=1))
+        assert sent.await_count==2
+        app.dependency_overrides[client]=original

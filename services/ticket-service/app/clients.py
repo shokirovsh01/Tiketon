@@ -85,7 +85,7 @@ def mail_mode():
     return "smtp"
 
 
-async def send_confirmation(email, ticket_id, event_id, price, currency, seat=None, document=None):
+async def send_confirmation(email, ticket_id, event_id, price, currency, seat=None, document=None, calendar=None, notice=None):
     """Return the handoff result, not a claim that the mail reached the inbox."""
     try:
         mode = mail_mode()
@@ -106,7 +106,10 @@ async def send_confirmation(email, ticket_id, event_id, price, currency, seat=No
         msg = EmailMessage()
         msg["From"] = Address("Ticketon", addr_spec=sender)
         msg["To"] = recipient
-        if document:
+        if notice:
+            msg["Subject"], body = notice
+            msg.set_content(body)
+        elif document:
             from .document import ticket_pdf
             lang = document[2]
             subject, body = {
@@ -125,6 +128,8 @@ async def send_confirmation(email, ticket_id, event_id, price, currency, seat=No
             msg.set_content(
                 f"Покупка подтверждена. Билет №{ticket_id}, мероприятие №{event_id}.{position} Сумма {price} {currency}."
             )
+        if calendar:
+            msg.add_attachment(calendar, maintype="text", subtype="calendar", filename="ticketon.ics")
         refused, _ = await aiosmtplib.send(
             msg, recipients=[recipient.addr_spec],
             hostname=hostname, port=port,

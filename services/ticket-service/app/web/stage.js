@@ -190,10 +190,10 @@ function createStage(canvas,busy,choose,mode,width){
       seats.push({id,shell,seat,line,x,h,z})
     }
   }
-  let selected='',hover='',preview=false,paused=false
+  let selected='',groupSeats=new Set(),hover='',preview=false,paused=false
   function repaint(){
     for(const s of seats){
-      const index=busy.has(s.id)?1:s.id===selected?2:s.id===hover?3:0
+      const index=busy.has(s.id)?1:groupSeats.has(s.id)?2:s.id===hover?3:0
       s.shell.material=s.seat.material=colors[index]
       s.line.material=piping[index]
     }
@@ -352,7 +352,8 @@ function createStage(canvas,busy,choose,mode,width){
     resources.forEach(resource=>resource.dispose())
     renderer.dispose()
     renderer.forceContextLoss()
-  },set(id,pov,map){
+  },set(id,pov,map,group=new Set([id])){
+    groupSeats=group
     orbit=false
     if(id||pov||map)intro=false
     selected=id;preview=pov;paused=map

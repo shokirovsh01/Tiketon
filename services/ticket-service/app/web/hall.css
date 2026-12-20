@@ -131,3 +131,11 @@
 @media(max-width:1150px){#hint{display:none}}
 #hall:has(#chart:not([hidden])) #hint{display:none}
 @media(min-width:561px) and (max-width:1100px){#hall:has(#chart:not([hidden])) .controls{top:auto;bottom:16px;right:50%;transform:translateX(50%)}#hall:has(#chart:not([hidden])) .foot{bottom:70px}#chart{width:min(90%,49vh);top:45%}}
+#coupon{width:107px;border:1px solid #ffffff48;color:white;background:#ffffff10;padding:12px 8px;border-radius:12px;font:14px Arial}
+#coupon::placeholder{color:#e7eaff}
+#hall .tray b#chair{font-size:16px;max-width:220px}
+@media(max-width:850px){#coupon{padding:7px;width:90px}.tray .total{margin-left:auto}.tray #chair{max-width:115px!important}}
+
+#hall #rows button[aria-pressed=true]{color:#101526}
+#hall .tray #chair{overflow-wrap:anywhere}
+@media(max-width:420px){#hall .tray #chair{font-size:13px}#hall .total b{font-size:14px}#coupon{width:86px;font-size:13px}}

@@ -193,7 +193,10 @@ async function showEvent(id){
     view.querySelector('.foot b').textContent = price(event)
     const buy = view.querySelector('.buy')
     if(past(event))buy.textContent = 'Уже прошло'
-    else if(!event.available_tickets)buy.textContent = 'Билетов нет'
+    else if(!event.available_tickets){
+      buy.textContent='Лист ожидания'
+      buy.href=sessionStorage.access_token?'/wallet/?wait='+event.id:'/login/?next='+encodeURIComponent('/wallet/?wait='+event.id)
+    }
     else{
       const wallet = '/wallet/?event_id='+event.id
       buy.textContent = event.seat_layout ? 'Выбрать место →' : 'Купить билет →'

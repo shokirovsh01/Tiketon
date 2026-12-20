@@ -71,3 +71,19 @@ class MailAttempt(Base):
 async def get_db():
     async with sessions() as session:
         yield session
+
+class Promo(Base):
+    __tablename__ = "promos"
+    code: Mapped[str] = mapped_column(String(24), primary_key=True)
+    percent: Mapped[int]
+
+
+class Alert(Base):
+    __tablename__ = "ticket_alerts"
+    user_id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12), primary_key=True)
+    email: Mapped[str] = mapped_column(String(320))
+    lang: Mapped[str] = mapped_column(String(2))
+    due: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    attempts: Mapped[int] = mapped_column(default=0)
