@@ -8,6 +8,13 @@ class Registration(BaseModel):
     last_name: str | None = Field(None, max_length=120)
     phone: str | None = Field(None, max_length=32)
 
+    @field_validator("password")
+    @classmethod
+    def validate_bcrypt_length(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes")
+        return value
+
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value: str) -> str:
