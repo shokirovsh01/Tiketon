@@ -74,3 +74,11 @@ article.issued{outline:2px solid #27ba85;outline-offset:3px}
   #buy:not(:disabled):hover{box-shadow:0 0 30px #cbff6345;transform:translateY(-2px)}
 }
 .art{container-type:inline-size}
+
+.help-nav{display:flex;gap:20px;align-items:center;font-weight:600;white-space:nowrap}
+.booking .help-nav{display:none}
+@media(max-width:1020px){
+  nav:has(.help-nav){height:auto;min-height:66px;flex-wrap:wrap;padding:13px 0;gap:12px}
+  .help-nav{order:5;width:100%;font-size:14px;justify-content:center;padding:10px 0 1px;border-top:1px solid #e6eaf4}
+  .booking nav:has(.help-nav){padding:0;flex-wrap:nowrap;min-height:0}
+}

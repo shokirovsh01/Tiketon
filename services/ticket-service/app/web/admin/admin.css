@@ -66,3 +66,11 @@ td:first-child,th:first-child{text-align:left}th{color:#68728c;font-size:13px}
   #refresh{padding:0 13px}
   .actions button{gap:7px;font-size:13px}
 }
+
+.help-nav{display:flex;gap:20px;align-items:center;font-weight:600;white-space:nowrap}
+.booking .help-nav{display:none}
+@media(max-width:1020px){
+  nav:has(.help-nav){height:auto;min-height:66px;flex-wrap:wrap;padding:13px 0;gap:12px}
+  .help-nav{order:5;width:100%;font-size:14px;justify-content:center;padding:10px 0 1px;border-top:1px solid #e6eaf4}
+  .booking nav:has(.help-nav){padding:0;flex-wrap:nowrap;min-height:0}
+}

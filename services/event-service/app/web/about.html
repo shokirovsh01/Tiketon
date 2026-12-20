@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>О нас — Ticketon</title>
+<link rel="icon" href="ticketon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="events.css">
+<link rel="stylesheet" href="about.css">
+</head>
+<body>
+<header><nav>
+<a class="brand" href="/events/"><i></i>ticketon</a>
+<a href="/events/">Афиша</a><a href="/wallet/">Мои билеты</a>
+<a id="account" href="/login/">Войти</a>
+</nav></header>
+<main>
+<div class="switch"><a href="#about">О нас</a><a href="#guide">Как пользоваться</a></div>
+<section id="about-panel">
+<div class="hero">
+<div><div class="eyebrow">Проект трёх студентов</div>
+<h1>Мы — Ticketon</h1>
+<p>Мы собрали афишу и билеты на поездки в одном месте. Перед покупкой можно осмотреть зал или салон в 3D и посмотреть, что видно с выбранного места.</p>
+<a class="go" href="/events/">Открыть афишу ↗</a></div>
+<img src="ticketon.svg" alt="" width="210" height="210">
+</div>
+<h2>Кто за что отвечает</h2>
+<div class="team">
+<div><b>Иброхим</b><p>Регистрация, вход и личный профиль.</p></div>
+<div><b>Фируз</b><p>Афиша, поиск событий, площадки и количество свободных билетов.</p></div>
+<div><b>Шохрух</b><p>Покупка и возврат билетов, 3D-салоны и статистика.</p></div>
+</div>
+<div class="source"><a href="https://github.com/shokirovsh01/Tiketon/tree/main" target="_blank" rel="noopener noreferrer">Проект на GitHub ↗</a><button id="copy">Скопировать ссылку</button></div>
+</section>
+<section id="guide-panel" hidden>
+<h1>Как купить билет</h1>
+<p>От поиска события до возврата билета за пять шагов.</p>
+<ol>
+<li><h2>Выбери событие или поездку</h2><p>Открой <a href="/events/">афишу</a>. Выбери категорию, город и дату. Нажми на карточку, чтобы узнать цену и проверить свободные места. Время указано по Душанбе.</p></li>
+<li><h2>Войди в аккаунт</h2><p>Нажми «Купить билет» или «Выбрать место». Если ещё не вошёл, откроется форма входа. Оттуда можно зарегистрироваться. Продолжай в этой же вкладке, чтобы вернуться к оформлению.</p></li>
+<li><h2>Посмотри, где будешь сидеть</h2><p>Если у события есть схема мест, выбери свободное кресло и нажми «Вид с места». Потяни изображение мышью или пальцем, чтобы осмотреться. В самолёте кнопка «Снаружи» показывает весь самолёт.</p><p>Если 3D не работает, нажми «Схема» и выбери место по номеру. Для билета без места этот шаг можно пропустить.</p></li>
+<li><h2>Подтверди покупку</h2><p>Проверь дату, стоимость и номер кресла. Нажми «Купить билет» или «Оформить», затем подтверди сумму. Билет появится в разделе <a href="/wallet/">«Мои билеты»</a> во вкладке «Активные».</p></li>
+<li><h2>Отмени билет, если планы изменились</h2><p>В «Моих билетах» открой «Подробнее» → «Отменить билет» → «Да, отменить». Билет переместится в «Отменённые», а место снова станет доступным.</p></li>
+</ol>
+<a class="go" href="/events/">Выбрать событие ↗</a>
+</section>
+<aside><b>Учебная версия.</b> Деньги не списываются. Билеты не дают права на вход или поездку. Используй вымышленные данные и отдельный пароль.</aside>
+</main>
+<script>
+const about=document.querySelector('#about-panel'),guide=document.querySelector('#guide-panel')
+function showSection(){
+  const help=location.hash==='#guide'
+  about.hidden=help
+  guide.hidden=!help
+  document.title=(help?'Как пользоваться':'О нас')+' — Ticketon'
+  for(const link of document.querySelectorAll('.switch a')){
+    if(link.hash===(help?'#guide':'#about'))link.setAttribute('aria-current','page')
+    else link.removeAttribute('aria-current')
+  }
+  requestAnimationFrame(()=>window.scrollTo(0,0))
+}
+if(sessionStorage.access_token){
+  const account=document.querySelector('#account')
+  account.href='/profile/'
+  account.textContent='Профиль'
+}
+window.addEventListener('hashchange',showSection)
+showSection()
+document.querySelector('#copy').onclick=async e=>{
+  const button=e.currentTarget,url=document.querySelector('.source a').href
+  try{await navigator.clipboard.writeText(url);button.textContent='Ссылка скопирована'}
+  catch{button.textContent=url}
+}
+</script>
+</body></html>
