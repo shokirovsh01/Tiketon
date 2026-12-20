@@ -10,7 +10,7 @@ button{border:none;background:transparent;padding:13px 20px;border-radius:32px}
 button:hover,a:hover,.active{color:var(--blue)}
 button:disabled{opacity:.55}
 .brand{font-size:32px;letter-spacing:-2px;gap:10px;margin-right:4%}
-i{width:32px;height:24px;display:block;border-radius:5px;background:radial-gradient(circle at left,white 3px,transparent 4px),radial-gradient(circle at right,white 3px,transparent 4px),var(--blue);transform:rotate(-18deg)}
+i{width:38px;height:38px;display:block;background:url("ticketon.svg") center/contain no-repeat;flex-shrink:0}
 #account{margin-left:auto;border:1px solid #d9dfef}
 main{padding:7vh 0 80px}
 .eyebrow,label,small{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;font-weight:bold}

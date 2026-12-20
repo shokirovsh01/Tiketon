@@ -1,0 +1,116 @@
+package tj.ticketon.showcase;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+
+public final class MainActivity extends Activity {
+    private WebView web;
+    private String origin;
+    private ProgressBar progress;
+    private boolean failed;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        origin = getPreferences(0).getString("site",getString(R.string.site));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.WHITE);
+        root.setOnApplyWindowInsetsListener((v,insets)-> {
+            v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
+                insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        getWindow().setStatusBarColor(Color.WHITE);
+        progress = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        root.addView(progress,-1,dp(3));
+        web = new WebView(this);
+        root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setBackgroundColor(0xfff4f6fb);
+        root.addView(bar,-1,dp(48));
+        tab(bar,"Афиша",v->open("/events/"));
+        tab(bar,"Билеты",v->open("/wallet/"));
+        tab(bar,"Профиль",v->open("/profile/"));
+        tab(bar,"•••",v->settings());
+        setContentView(root);
+        WebSettings s=web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.setWebChromeClient(new WebChromeClient(){
+            @Override public void onProgressChanged(WebView w,int n){
+                progress.setProgress(n);
+                progress.setVisibility(n==100?View.INVISIBLE:View.VISIBLE);
+            }
+        });
+        web.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest req){
+                Uri u=req.getUrl();
+                return !"https".equals(u.getScheme()) || !Uri.parse(origin).getAuthority().equals(u.getAuthority());
+            }
+            @Override public void onReceivedError(WebView w,WebResourceRequest req,WebResourceError err){
+                if(req.isForMainFrame()) offline();
+            }
+            @Override public void onReceivedHttpError(WebView w,WebResourceRequest req,WebResourceResponse res){
+                if(req.isForMainFrame() && res.getStatusCode()>=500) offline();
+            }
+        });
+        open("/events/");
+    }
+
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private void tab(LinearLayout bar,String label,View.OnClickListener click){
+        Button b=new Button(this);
+        b.setText(label);
+        b.setTextSize(13);
+        b.setAllCaps(false);
+        b.setBackgroundResource(android.R.drawable.list_selector_background);
+        b.setTextColor(0xff304ffe);
+        b.setPadding(0,0,0,0);
+        b.setContentDescription(label.equals("•••")?"Настройки сервера":label);
+        b.setOnClickListener(click);
+        bar.addView(b,new LinearLayout.LayoutParams(0,-1,1));
+    }
+    private void open(String path){failed=false;web.loadUrl(origin+path);}
+    private void offline(){
+        if(failed || isFinishing())return;
+        failed=true;
+        new AlertDialog.Builder(this).setTitle("Сервер недоступен")
+            .setMessage("Проверьте интернет или уточните адрес учебного сервера у организатора.")
+            .setPositiveButton("Повторить",(d,i)->open("/events/"))
+            .setNegativeButton("Адрес",(d,i)->settings()).show();
+    }
+    private void settings(){
+        EditText field=new EditText(this);
+        field.setSingleLine(true);
+        field.setText(origin);
+        field.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(this).setTitle("Учебный сервер")
+            .setMessage("Используйте только ссылку от команды Ticketon. Не вводите реальные данные.")
+            .setView(field).setNegativeButton("Отмена",null)
+            .setPositiveButton("Открыть",(d,i)->{
+                String value=field.getText().toString().trim();
+                if(!value.matches("https://[a-z0-9-]+\\.trycloudflare\\.com(/events)?/?")){
+                    Toast.makeText(this,"Нужна HTTPS-ссылка на trycloudflare.com",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                origin="https://"+Uri.parse(value).getHost();
+                getPreferences(0).edit().putString("site",origin).apply();
+                web.clearHistory();
+                open("/events/");
+            }).show();
+    }
+    @Override public void onBackPressed(){
+        if(web.canGoBack())web.goBack(); else super.onBackPressed();
+    }
+    @Override protected void onDestroy(){web.destroy();super.onDestroy();}
+}

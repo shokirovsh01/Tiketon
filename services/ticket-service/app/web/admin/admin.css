@@ -8,7 +8,7 @@ nav{min-height:76px;padding:16px 0;font-weight:bold}
 a{color:inherit;text-decoration:none}
 a:hover,#login,small{color:#304ffe}
 .logo{font-size:31px;letter-spacing:-2px;gap:11px;margin-right:auto}
-i{background:#304ffe;width:32px;height:23px;border-radius:5px;transform:rotate(-18deg);mask:radial-gradient(circle at 0 50%,transparent 3px,black 4px) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,transparent 3px,black 4px) right/51% 100% no-repeat}
+i{width:38px;height:38px;display:block;background:url("../ticketon.svg") center/contain no-repeat;flex-shrink:0}
 .top{justify-content:space-between;margin:40px 0 24px}
 small{letter-spacing:1.8px;font-weight:700}
 h1{font-size:clamp(38px,5vw,58px);letter-spacing:-.06em;margin:6px 0 0}
