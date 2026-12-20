@@ -3,8 +3,8 @@
 Revision ID: 001_users
 Revises:
 """
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "001_users"
 down_revision = None

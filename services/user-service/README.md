@@ -3,7 +3,26 @@
 User Service: FastAPI + async SQLAlchemy 2 + PostgreSQL + Alembic + JWT HS256 + bcrypt.
 Own database; only files under `services/user-service` are changed.
 
-## Run
+## Run with Docker (including Windows + Git Bash)
+
+From the repository root, with Docker Desktop running:
+
+```bash
+cd services/user-service
+cp -n .env.example .env
+# Edit .env: use the same strong random JWT_SECRET_KEY as Ticket Service.
+docker compose up --build -d
+docker compose ps
+```
+
+Open **http://localhost:8001/** (login), or **http://localhost:8001/register/**.
+Registering and logging in without an explicit `next` opens the profile directly.
+Swagger: http://localhost:8001/docs. Readiness: http://localhost:8001/health.
+The local database is started automatically; migrations run before the application.
+The local development database credentials in Compose are not for production.
+To stop: `docker compose down` (keeps database data).
+
+## Run without Docker
 
 Requires Python 3.12 and a running PostgreSQL database.
 
@@ -32,7 +51,7 @@ Docker: `docker build -t ticketon-user .`; provide `DATABASE_URL` and `JWT_SECRE
 | GET | /users/me | Authenticated profile |
 | GET | /users/{id} | User lookup for Ticket Service, public contract 4.1 |
 | PUT | /users/{id} | Edit own profile (admin may edit another) |
-| GET | /health | Health response |
+| GET | /health | Database readiness (503 when unavailable) |
 
 All user lookup responses contain only id, email, first_name, last_name, phone and role.
 User-facing error structure: `{"error":{"code":"...","message":"...","status":409}}`.
@@ -44,7 +63,7 @@ For API documentation visit `http://localhost:8001/docs`.
 
 Static responsive Russian pages: `/login/`, `/register/`, `/profile/`.
 Login stores **only the access token** in `sessionStorage.access_token`.
-A safe `next` accepts only `/events/`, `/wallet/`,
+The default after login is `/profile/`. A safe `next` accepts only `/events/`, `/wallet/`,
 `/wallet/?event_id=10` (positive numeric ID), or `/profile/`.
 Tokens never appear in the URL.
 
@@ -65,7 +84,29 @@ The reverse proxy belongs to the overall team integration and is not changed her
 ## Tests
 
 ```bash
-pytest -q
+python -m pytest -q
 ```
 
-Isolated API tests use SQLite / aiosqlite, production uses its own PostgreSQL.
+Isolated API tests use SQLite / aiosqlite by default. To run the same API
+suite against a **disposable test PostgreSQL database**, set
+`USER_TEST_DATABASE_URL` to its asyncpg URL. The fixture creates and removes a
+unique isolated schema per test. Never point tests at a production database.
+
+Tests cover registration, duplicates, bcrypt byte boundaries and hash storage,
+login, JWT signature/expiry/type/claims, refresh, authorization, admin target edits,
+profile validation, health, and static pages. A migration round-trip test uses
+a temporary SQLite database.
+
+### Optional real-browser smoke test
+
+With the service running against a disposable local database:
+
+```bash
+python -m pip install playwright
+python -m playwright install chromium
+python tests/browser_smoke.py
+```
+
+The test creates a unique test account, registers, signs in, edits and reloads
+the profile, verifies logout and unauthorized redirects, and checks mobile
+layout. It leaves the test account in the local database.

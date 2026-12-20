@@ -1,7 +1,9 @@
 import asyncio
+
 from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
+
 from app.core.config import get_settings
 from app.db.session import Base
 from app.models import User  # noqa: F401
