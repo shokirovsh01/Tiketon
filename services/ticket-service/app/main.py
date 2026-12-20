@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
 import jwt
@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, PositiveInt
+from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +39,8 @@ messages = {
     "SEAT_TAKEN": "Это место уже занято. Выберите другое.",
     "INVALID_SEAT": "Проверьте выбранное место.",
     "KEY_CONFLICT": "Ключ уже использован для другой покупки",
+    "INVENTORY_UNREACHABLE": "Нет связи с сервисом мероприятий. Попробуйте ещё раз.",
+    "FORBIDDEN": "Недостаточно прав для операции.",
     "INVENTORY_PENDING": "Проверяем изменение мест. Не оформляйте новый билет до уточнения статуса.",
     "SERVICE_UNAVAILABLE": "Сервис временно недоступен",
     "INVALID_SERVICE_RESPONSE": "Сервис вернул некорректные данные",
@@ -102,8 +104,11 @@ async def health(db: AsyncSession = Depends(get_db)):
     return {"status": "ok"}
 
 
+Identifier = Annotated[int, Field(ge=1, le=2147483647)]
+
+
 class Purchase(BaseModel):
-    event_id: PositiveInt
+    event_id: Identifier
     seat: str | None = Field(None, pattern=r"^[1-6]-([1-9]|1[0-2])$")
 
 
@@ -116,6 +121,22 @@ class Receipt(BaseModel):
     price: Decimal
     idempotency_key: str | None
     created_at: datetime
+
+
+def seat_layout(event):
+    layout = event.get("seat_layout")
+    if layout is None:
+        return 0, 0
+    if not isinstance(layout, str) or layout not in LAYOUTS:
+        raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
+    rows, width = LAYOUTS[layout]
+    blocked = event.get("blocked_seats", [])
+    valid = {f"{r}-{n}" for r in range(1, rows + 1) for n in range(1, width + 1)}
+    if not isinstance(blocked, list) or any(
+        not isinstance(code, str) or code not in valid for code in blocked
+    ):
+        raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
+    return rows, width
 
 
 def owned(uid):
@@ -154,7 +175,7 @@ async def change_inventory(db, http, token, ticket, delta):
     try:
         await inventory(http, ticket.event_id, token, delta, operation)
     except HTTPException as exc:
-        if exc.status_code >= 500:
+        if exc.status_code >= 500 and exc.detail != "INVENTORY_UNREACHABLE":
             raise HTTPException(503, "INVENTORY_PENDING") from exc
         if delta < 0:
             await db.delete(ticket)
@@ -168,7 +189,7 @@ async def change_inventory(db, http, token, ticket, delta):
 
 @app.get("/ui/event/{id}", include_in_schema=False)
 async def event_info(
-    id: PositiveInt,
+    id: Identifier,
     auth=Depends(identity),
     http: httpx.AsyncClient = Depends(client),
     db: AsyncSession = Depends(get_db),
@@ -176,7 +197,7 @@ async def event_info(
     event = await request(
         http, "GET", f"{settings.event_service_url}/events/{id}", auth[1]
     )
-    if event.get("seat_layout") in LAYOUTS:
+    if seat_layout(event)[0]:
         taken = await db.scalars(
             select(Ticket.seat).where(
                 Ticket.event_id == id,
@@ -223,7 +244,7 @@ async def purchase(
             raise ValueError
     except (KeyError, ValueError, InvalidOperation):
         raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
-    rows, width = LAYOUTS.get(event.get("seat_layout"), (0, 0))
+    rows, width = seat_layout(event)
     if bool(width) != bool(body.seat):
         raise HTTPException(422, "INVALID_SEAT")
     if body.seat:
@@ -280,14 +301,14 @@ async def listing(auth=Depends(identity), db: AsyncSession = Depends(get_db)):
 
 @app.get("/tickets/{id}", response_model=Receipt)
 async def details(
-    id: PositiveInt, auth=Depends(identity), db: AsyncSession = Depends(get_db)
+    id: Identifier, auth=Depends(identity), db: AsyncSession = Depends(get_db)
 ):
     return await find_ticket(db, auth[0], id)
 
 
 @app.delete("/tickets/{id}", response_model=Receipt)
 async def cancel(
-    id: PositiveInt,
+    id: Identifier,
     auth=Depends(identity),
     db: AsyncSession = Depends(get_db),
     http: httpx.AsyncClient = Depends(client),
