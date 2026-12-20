@@ -30,6 +30,10 @@ async def api():
     def mock(req):
         calls.append(req)
         path = req.url.path
+        if path == "/events/14/tickets":
+            raise httpx.ConnectError("connection refused")
+        if path == "/events/15/tickets" and sum(r.url.path == path for r in calls) == 1:
+            raise httpx.ConnectTimeout("connection timeout")
         if path == "/events/13":
             return httpx.Response(
                 200,
@@ -252,3 +256,52 @@ async def test_private_jet(api):
     assert (
         await local.delete("/tickets/" + str(result.json()["id"]))
     ).status_code == 200
+
+
+async def test_internal_header_only_sent_to_inventory(api, monkeypatch):
+    local, calls = api
+    monkeypatch.setattr(settings, "internal_api_key", "team-test")
+    response = await local.post("/tickets", json={"event_id": 15})
+    assert response.status_code == 201
+    assert (
+        await local.delete("/tickets/" + str(response.json()["id"]))
+    ).status_code == 200
+    patches = [r for r in calls if r.method == "PATCH"]
+    assert len(patches) == 3
+    assert (
+        patches[0].headers["Idempotency-Key"] == patches[1].headers["Idempotency-Key"]
+    )
+    for r in calls:
+        assert r.headers.get("X-Internal-Key") == (
+            "team-test" if r.method == "PATCH" else None
+        )
+
+
+async def test_connection_refused_releases_order(api):
+    local, calls = api
+    response = await local.post("/tickets", json={"event_id": 14})
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "INVENTORY_UNREACHABLE"
+    assert len([r for r in calls if r.method == "PATCH"]) == 3
+    assert (await local.get("/tickets")).json() == []
+    assert (await local.post("/tickets", json={"event_id": 1})).status_code == 201
+
+
+@pytest.mark.parametrize("blocked", [None, "1-2", ["5-1"], ["2-3"], [{}]])
+async def test_invalid_seat_map(blocked):
+    from fastapi import HTTPException
+
+    from app.main import seat_layout
+
+    with pytest.raises(HTTPException) as exc:
+        seat_layout({"seat_layout": "private-8", "blocked_seats": blocked})
+    assert exc.value.status_code == 502
+
+
+async def test_out_of_range_ids(api):
+    local, calls = api
+    assert (await local.get("/tickets/2147483648")).status_code == 422
+    assert (
+        await local.post("/tickets", json={"event_id": 2147483648})
+    ).status_code == 422
+    assert not calls

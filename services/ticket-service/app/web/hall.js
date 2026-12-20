@@ -75,13 +75,13 @@ function openHall(event){
     $('#space').textContent=flight?'3D-салон':'3D-вагон'
     $('#room').setAttribute('aria-label',flight?'Салон самолёта':'Вагон поезда')
     $('.proscenium').textContent=flight?'НОС САМОЛЁТА':'ПО ХОДУ ДВИЖЕНИЯ'
-    $('.tray small').textContent=vip?'ЧАСТНЫЙ РЕЙС':flight?'ЭКОНОМ':'ВАГОН 04'
+    $('.tray small').textContent=vip?'ЧАСТНЫЙ РЕЙС':flight?'ЭКОНОМ':(demo||sessionStorage.training?'ВАГОН 04':'ВАГОН')
   }
   const price=Number(event.price).toLocaleString('ru-RU')+' '+event.currency
   const date=new Date(event.date_time).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Dushanbe'})
   $('.caption h1').textContent=event.title
   $('.caption p').textContent=event.venue_name+'  ·  '+date
-  $('.caption small').textContent=vehicle?(flight?'АВИАБИЛЕТ   /   ДЕМО':'ЖД БИЛЕТ   /   ДЕМО'):'КОНЦЕРТ   /   '+event.city.toUpperCase()
+  $('.caption small').textContent=(vip?'БИЗНЕС-ДЖЕТ':flight?'АВИАБИЛЕТ':rail?'ЖД БИЛЕТ':'КОНЦЕРТ')+'  /  '+(vehicle&&(demo||sessionStorage.training)?'ДЕМО':event.city.toUpperCase())
   $('.total b').textContent=price
   const busy=new Set(event.blocked_seats)
   if(demo)read().filter(t=>t.event_id===event.id&&t.status==='confirmed').forEach(t=>busy.add(t.seat))
@@ -101,7 +101,7 @@ function openHall(event){
     $('#rows').append(row)
   }
   function choose(seat){
-    if(busy.has(seat))return
+    if(!event.available_tickets||busy.has(seat))return
     selected=seat
     preview=false
     update()

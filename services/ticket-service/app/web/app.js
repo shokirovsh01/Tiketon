@@ -31,11 +31,14 @@ async function api(path, method='GET',body,key){
   if(key)headers['Idempotency-Key']=key
   if(body)headers['Content-Type']='application/json'
   const r=await fetch(path,{method,headers,body:JSON.stringify(body)})
-  const obj=await r.json()
+  const obj=await r.json().catch(()=>{throw Error('Сервис временно недоступен. Повторите попытку.')})
   if(!r.ok){
     if(r.status===401){
       sessionStorage.removeItem('access_token')
       $('#account').textContent='Войти ↗'
+      if(document.body.classList.contains('booking')){
+        location.replace('/login/?next='+encodeURIComponent(location.pathname+location.search))
+      }
     }
     throw Object.assign(Error(obj.error?.message||'Ошибка сервиса'),{code:obj.error?.code})
   }
@@ -120,6 +123,7 @@ async function card(ticket,version){
       }
     }catch(e){notice.textContent=e.message}
   }
+  if(ticket)return el
   cards.append(el)
 }
 async function render(){
@@ -138,7 +142,10 @@ async function render(){
     if(version!==revision)return
     const filtered=list.filter(t=>t.status===(cancelled?'cancelled':'confirmed'))
     notice.textContent=filtered.length?'':cancelled?'Отменённых билетов нет.':'Пока нет билетов. Выберите событие в афише.'
-    for(const t of filtered)await card(t,version)
+    for(let i=0;i<filtered.length&&version===revision;i+=4){
+      const batch=await Promise.all(filtered.slice(i,i+4).map(t=>card(t,version)))
+      if(version===revision)cards.append(...batch.filter(Boolean))
+    }
   }catch(e){notice.textContent=e.message}
 }
 document.querySelectorAll('#tabs button').forEach((btn,i)=>btn.onclick=()=>{

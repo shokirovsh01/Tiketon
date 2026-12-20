@@ -18,8 +18,10 @@ async def request(http, method, url, token, operation=None, **kwargs):
     headers = {"Authorization": token}
     if operation:
         headers["Idempotency-Key"] = operation
+    if method == "PATCH" and settings.internal_api_key:
+        headers["X-Internal-Key"] = settings.internal_api_key
     # A PATCH can already have changed inventory when a timeout arrives.
-    for attempt in range(3 if method == "GET" else 1):
+    for attempt in range(3):
         try:
             response = await http.request(method, url, headers=headers, **kwargs)
             if response.status_code < 500:
@@ -42,9 +44,16 @@ async def request(http, method, url, token, operation=None, **kwargs):
                         code = "SERVICE_REJECTED"
                     raise HTTPException(response.status_code, code)
                 break
+            if method != "GET":
+                break
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+            # No request reached the server. Retrying is safe even for PATCH.
+            if method == "PATCH" and attempt == 2:
+                raise HTTPException(503, "INVENTORY_UNREACHABLE")
         except httpx.RequestError:
-            pass
-        if method == "GET" and attempt < 2:
+            if method != "GET":
+                break
+        if attempt < 2:
             await asyncio.sleep(0.1 * (attempt + 1))
     raise HTTPException(503, "SERVICE_UNAVAILABLE")
 
