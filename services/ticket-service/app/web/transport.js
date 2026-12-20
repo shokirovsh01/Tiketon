@@ -42,6 +42,12 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
   for(const dir of [-1,1]){
     box(vip?3.25:plane?5.32:w*2,.34,.35,accent,0,2.67,dir*6)
     box(vip?3.25:plane?5.35:w*2,2.75,.12,white,0,1.29,dir*6)
+    // Close the entire cabin end behind the door, including the window seats.
+    box(w*2,3.12,.09,white,0,1.55,dir*6,roof)
+    box(w*2-.12,.045,.07,lights,0,2.46,dir*5.91,roof)
+    for(const side of [-1,1]){
+      box(.05,2.34,.04,steel,side*(w-.45),1.17,dir*5.91,roof)
+    }
     box(1.46,2.36,.16,steel,0,1.18,dir*5.93)
     box(1.22,2.22,.19,white,0,1.11,dir*5.9)
     box(.74,.45,.11,glass,0,1.55,dir*5.82)
@@ -110,11 +116,11 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
       inside=Boolean(preview&&seat)
       portrait=aspect<.92
       if(inside){
-        position.set(seat.x,1.61,seat.z-.03)
+        position.set(seat.x-Math.sign(seat.x)*.12,1.61,seat.z-.06)
         const dir=Math.sign(seat.x)
         const side=vip||Math.abs(seat.x)>w-1.2
-        target.set(seat.x+(side?dir*2:-dir*.9),side?1.34:1.45,side?seat.z+.05:seat.z-3.5)
-        return portrait?94:80
+        target.set(seat.x+(side?dir*2:-dir*.9),side?1.34:1.45,side?seat.z-.25:seat.z-3.5)
+        return portrait?85:68
       }
       if(portrait){
         const scale=Math.max(1,.5/aspect,760/window.innerHeight)

@@ -121,7 +121,11 @@ function buildBusinessJet({T,scene,mesh,box,nearWall}){
     panel.moveTo(-6,.87);panel.lineTo(6,.87);panel.lineTo(6,2.55);panel.lineTo(-6,2.55);panel.closePath()
     for(let j=0;j<4;j++){
         const cut=new T.Path()
-      cut.absellipse((j-1.5)*2.7,1.61,.57,.6,0,pi*2,true)
+      for(let k=0;k<96;k++){
+        const angle=k*pi/48
+        cut[k?'lineTo':'moveTo']((j-1.5)*2.7+.57*Math.cos(angle),1.61-.6*Math.sin(angle))
+      }
+      cut.closePath()
       panel.holes.push(cut)
     }
     const liner=mesh(new T.ExtrudeGeometry(panel,{depth:.07,bevelThickness:.04,bevelSize:.045,bevelSegments:4,curveSegments:30}),leather,side*2.09,0,0,side<0?nearWall:bulkheads)

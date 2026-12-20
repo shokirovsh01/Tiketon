@@ -74,6 +74,17 @@ async def api():
             )
         if path == "/events/5/tickets":
             raise httpx.ReadTimeout("lost confirmation")
+        if path == "/users/me":
+            if (
+                jwt.decode(
+                    req.headers["Authorization"].split()[1],
+                    settings.jwt_secret_key,
+                    algorithms=["HS256"],
+                )["sub"]
+                == "1"
+            ):
+                return httpx.Response(200, json={"id": 1, "role": "attendee"})
+            return httpx.Response(200, json={"id": 2, "role": "admin"})
         if path == "/users/1":
             return httpx.Response(200, json={"id": 1, "email": "test@example.com"})
         if path == "/events/2":
@@ -305,3 +316,33 @@ async def test_out_of_range_ids(api):
         await local.post("/tickets", json={"event_id": 2147483648})
     ).status_code == 422
     assert not calls
+
+
+async def test_admin_stats(api):
+    local, _ = api
+    path = "/tickets/admin/stats"
+    assert (await local.get(path, headers={"Authorization": ""})).status_code == 401
+    assert (await local.get(path)).status_code == 403
+    admin = {"Authorization": token(2)}
+    assert (await local.get(path, headers=admin)).json() == {"rows": []}
+    ticket = (await local.post("/tickets", json={"event_id": 1})).json()
+    await local.post(
+        "/tickets", json={"event_id": 5}, headers={"Idempotency-Key": "pending"}
+    )
+    report = await local.get(path + "?days=7", headers=admin)
+    assert report.headers["cache-control"] == "private, no-store"
+    assert report.json()["rows"] == [
+        dict(
+            event_id=1,
+            title=None,
+            currency=None,
+            status="confirmed",
+            count=1,
+            amount="45.10",
+        )
+    ]
+    await local.delete(f"/tickets/{ticket['id']}")
+    assert (await local.get(path, headers=admin)).json()["rows"][0][
+        "status"
+    ] == "cancelled"
+    assert (await local.get(path + "?days=0", headers=admin)).status_code == 422

@@ -141,7 +141,7 @@ async function loadCities(){
     const venues = await api('/venues?size=100')
     const cities = new Set(venues.items.map(venue=>venue.city))
     if(filters.city)cities.add(filters.city)
-    $('#city').append(...[...cities].sort().map(city=>new Option(city,city)))
+    $('#city').append(...[...cities].sort().map(city=>new Option(({Dushanbe:'Душанбе',Khujand:'Худжанд'})[city]||city,city)))
     $('#city').value = filters.city
   }catch{ /* Без списка городов остальные фильтры работают. */ }
 }
@@ -220,3 +220,14 @@ if(sessionStorage.access_token){
 // После возврата кнопкой «Назад» остаток и вход могли измениться.
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 params.has('id') ? showEvent(params.get('id')) : showList()
+
+if(sessionStorage.access_token){
+  fetch('/users/me',{headers:{Authorization:'Bearer '+sessionStorage.access_token}})
+    .then(r=>r.ok?r.json():null).then(user=>{
+      if(user?.role!=='admin')return
+      const link=document.createElement('a')
+      link.href='/wallet/admin/'
+      link.textContent='Статистика'
+      $('nav').append(link)
+    }).catch(()=>{})
+}

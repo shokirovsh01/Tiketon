@@ -48,6 +48,8 @@ class Ticket(Base):
     user_id: Mapped[int] = mapped_column(index=True)
     event_id: Mapped[int]
     status: Mapped[str] = mapped_column(default="confirmed")
+    currency: Mapped[str | None] = mapped_column(String(3))
+    event_title: Mapped[str | None] = mapped_column(String(300))
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     idempotency_key: Mapped[str | None] = mapped_column(unique=True)
     created_at: Mapped[datetime] = mapped_column(

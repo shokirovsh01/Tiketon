@@ -94,7 +94,11 @@ function buildJet({T,scene,mesh,matte,neon,box,white,rubber,steel,cylinder,nearW
     outline.moveTo(-6,.88);outline.lineTo(6,.88);outline.lineTo(6,2.58);outline.lineTo(-6,2.58);outline.closePath()
     for(let j=0;j<(vip?4:6);j++){
       const hole=new T.Path()
-      hole.absellipse(vip?(j-1.5)*2.7:(j-2.5)*1.85,1.61,vip?.59:.49,.603,0,Math.PI*2,true)
+      for(let k=0;k<96;k++){
+        const angle=k*Math.PI/48
+        hole[k?'lineTo':'moveTo']((j-2.5)*1.85+.49*Math.cos(angle),1.61-.603*Math.sin(angle))
+      }
+      hole.closePath()
       outline.holes.push(hole)
     }
     const shell=mesh(new T.ExtrudeGeometry(outline,{depth:.1,bevelThickness:.038,bevelSize:.034,bevelSegments:3,curveSegments:32}),white,s*(vip?2.1:3.94),0,0,wall)
