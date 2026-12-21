@@ -494,6 +494,10 @@ async def test_refresh_missing_jti_and_wrong_token_types(client):
 @pytest.mark.anyio
 async def test_two_refresh_requests_cannot_both_succeed(client):
     import asyncio
+    import os
+
+    if not os.environ.get("USER_TEST_DATABASE_URL"):
+        pytest.skip("Concurrent writes require real PostgreSQL, not SQLite StaticPool")
 
     await client.post(
         "/register", json={"email": "concurrent-refresh@example.com", "password": "password123"}
