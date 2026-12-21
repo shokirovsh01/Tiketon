@@ -25,6 +25,10 @@ async def test_parallel_postgres(monkeypatch):
             yield db
 
     async def mock(req):
+        if req.url.path == "/users/me":
+            who = jwt.decode(req.headers["Authorization"].split()[1],
+                             settings.jwt_secret_key, algorithms=["HS256"])["sub"]
+            return httpx.Response(200, json={"id": int(who), "email": "test@example.com"})
         if req.url.path == "/events/10":
             return httpx.Response(
                 200,
@@ -33,6 +37,7 @@ async def test_parallel_postgres(monkeypatch):
                     "price": "45.00",
                     "available_tickets": 58,
                     "seat_layout": "jazz-72",
+                    "date_time": "2099-01-01T10:00:00Z",
                 },
             )
         if req.method == "PATCH":
@@ -120,9 +125,20 @@ async def test_parallel_postgres(monkeypatch):
                 )
                 == 7
             )
-            assert (
-                await h.delete("/tickets/" + str(winners[0]["id"]))
-            ).status_code == 200
+            path = "/tickets/" + str(winners[0]["id"])
+            invitation = (await h.post(path + "/gift")).json()
+            recipients = ["Bearer " + jwt.encode(
+                {"sub": str(uid), "exp": int(time.time()) + 120},
+                settings.jwt_secret_key, algorithm="HS256",
+            ) for uid in (2, 3)]
+            attempts = await asyncio.gather(*(
+                h.post("/tickets/me/redeem", json=invitation, headers={"Authorization": value})
+                for value in recipients
+            ))
+            assert sorted(x.status_code for x in attempts) == [200, 409]
+            owner = next(value for value, res in zip(recipients, attempts) if res.status_code == 200)
+            assert (await h.delete(path)).status_code == 404
+            assert (await h.delete(path, headers={"Authorization": owner})).status_code == 200
     finally:
         app.dependency_overrides.clear()
         await engine.dispose()

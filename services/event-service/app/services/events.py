@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import APIError
-from app.models import Event, InventoryOperation, Venue
+from app.models import AdminAction, Event, InventoryOperation, Venue
 from app.schemas import EventFilters, EventIn, as_utc
 from app.services.venues import get_venue
 
@@ -73,15 +73,17 @@ def event_values(data: EventIn) -> dict:
     return data.model_dump() | {"date_time": as_utc(data.date_time)}
 
 
-async def create_event(db: AsyncSession, data: EventIn) -> Event:
+async def create_event(db: AsyncSession, data: EventIn, *, actor: str) -> Event:
     await check_capacity(db, data)
     event = Event(**event_values(data), available_tickets=data.total_tickets)
     db.add(event)
+    await db.flush()
+    db.add(AdminAction(actor=actor[:64], action="event.create", target=str(event.id)))
     await db.commit()
     return await get_event(db, event.id)
 
 
-async def update_event(db: AsyncSession, event_id: int, data: EventIn) -> Event:
+async def update_event(db: AsyncSession, event_id: int, data: EventIn, *, actor: str) -> Event:
     event = await get_event(db, event_id, lock=True)
     await check_capacity(db, data)
     sold = event.total_tickets - event.available_tickets
@@ -92,11 +94,12 @@ async def update_event(db: AsyncSession, event_id: int, data: EventIn) -> Event:
     for field, value in event_values(data).items():
         setattr(event, field, value)
     event.available_tickets = data.total_tickets - sold
+    db.add(AdminAction(actor=actor[:64], action="event.update", target=str(event_id)))
     await db.commit()
     return await get_event(db, event_id)
 
 
-async def delete_event(db: AsyncSession, event_id: int) -> None:
+async def delete_event(db: AsyncSession, event_id: int, *, actor: str) -> None:
     result = await db.execute(
         delete(Event).where(
             Event.id == event_id, Event.available_tickets == Event.total_tickets
@@ -105,6 +108,7 @@ async def delete_event(db: AsyncSession, event_id: int) -> None:
     if not result.rowcount:
         await get_event(db, event_id)
         raise APIError(409, "EVENT_HAS_TICKETS")
+    db.add(AdminAction(actor=actor[:64], action="event.delete", target=str(event_id)))
     await db.commit()
 
 

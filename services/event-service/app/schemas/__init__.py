@@ -22,8 +22,13 @@ SEAT_LAYOUTS = {
     "flight-36": (6, 6),
     "rail-24": (6, 4),
     "private-8": (4, 2),
+    "cinema-48": (6, 8),
+    "bus-24": (6, 4),
+    "park-24": (4, 6),
+    "ocean-24": (4, 6),
+    "opera-60": (6, 10),
 }
-SeatLayout = Literal["jazz-72", "flight-36", "rail-24", "private-8"]
+SeatLayout = Literal[*SEAT_LAYOUTS]
 
 Id = Annotated[int, Field(ge=1, le=MAX_INT)]
 Count = Annotated[int, Field(ge=1, le=MAX_INT)]

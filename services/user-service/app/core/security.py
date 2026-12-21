@@ -33,6 +33,7 @@ def make_token(user, token_type: str) -> str:
         "sub": str(user.id),
         "email": user.email,
         "role": user.role,
+        "ver": user.session_version,
         "exp": datetime.now(UTC) + duration,
         "type": token_type,
     }

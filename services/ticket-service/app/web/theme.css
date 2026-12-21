@@ -1,0 +1,52 @@
+:root{--tk-bg:#f4f6fb;--tk-surface:#fff;--tk-ink:#10162d;--tk-dim:#5c6984;--tk-soft:#edf1fc;--tk-line:#dde3f2;--tk-brand:#304ffe;--tk-action:#304ffe}
+:root[data-theme=dark]{color-scheme:dark;--tk-bg:#0c1121;--tk-surface:#161f35;--tk-ink:#f0f4ff;--tk-dim:#b1bdd9;--tk-soft:#232e49;--tk-line:#303e60;--tk-brand:#a4b6ff;--tk-action:#465feb;--muted:#b1bdd9;--blue:#a4b6ff;color:var(--tk-ink);background:var(--tk-bg)}
+nav #tk-theme{display:grid;place-items:center;flex:0 0 38px;height:38px;width:38px;min-width:0;margin:0;border-radius:50%;border:1px solid var(--tk-line);color:var(--tk-ink);background:var(--tk-soft);cursor:pointer;padding:0;transition:scale .25s}
+nav #tk-theme:hover{scale:1.09;color:var(--tk-brand)}
+nav #tk-theme svg{width:19px;height:19px}
+.booking #tk-theme{display:none}
+.tk-countdown,.tk-weather{display:block;color:var(--tk-dim);font:600 13px/1.5 Arial;margin:6px 0 8px;font-variant-numeric:tabular-nums;letter-spacing:0}
+.tk-countdown{color:var(--tk-brand)}
+.tk-weather:hover{color:var(--tk-brand)}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.booking)>main{animation:tk-in .35s cubic-bezier(.12,.7,.25,1) backwards}
+ body.booking #room{animation:tk-fade .6s ease both}
+ ::view-transition-old(root){animation:tk-exit .18s both}
+ ::view-transition-new(root){animation:tk-in .35s cubic-bezier(.12,.7,.25,1) both}
+ html.tk-changing::view-transition-old(root){animation:tk-exit .32s both}
+ html.tk-changing::view-transition-new(root){animation:tk-fade .34s both}
+ @keyframes tk-exit{to{opacity:0}}
+ @keyframes tk-in{from{opacity:0;transform:translateY(12px)}}
+ @keyframes tk-fade{from{opacity:0}}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
+html[data-theme=dark] body:not(.booking){color:var(--tk-ink);background:var(--tk-bg)}
+html[data-theme=dark] :is(header,nav #account){border-color:var(--tk-line)}
+html[data-theme=dark] body:not(.booking) :is(header,article:not(.metrics article:last-child),.card,.tk-options,.tk-options button,dialog,#days button:not([aria-pressed=true]),#period,#period-menu,#period-menu button,.trip-btn,.status-card,select,input,textarea,.location #city-button,#ticket-language-button){
+ background-color:var(--tk-surface);color:var(--tk-ink);border-color:var(--tk-line)
+}
+html[data-theme=dark] .tk-options button:is(:hover,[aria-selected=true]),html[data-theme=dark] #period-menu button:is(:hover,[aria-checked=true]),html[data-theme=dark] :is(.chips button:not([aria-pressed=true]),#more,#clear,#tabs button:not(.selected),.tk-options button b,.trip-btn,.optional-promo){
+ color:var(--tk-brand);background:var(--tk-soft);border-color:var(--tk-line)
+}
+html[data-theme=dark] :is(.chips [aria-pressed=true],#days [aria-pressed=true],#tabs .selected,.buy,.stub button,#detail .primary){background-color:var(--tk-action);color:white}
+html[data-theme=dark] body:not(.booking) :is(.lead,.mail-note,.info p,dl dt,.eyebrow,.back,.venue,#status:not(.error),.gate p,#report p,footer,.boarding small,.stub span,.tk-weather,.account-page label,.art+div label,#tabs button:not(.selected),#labels span,.key,th){color:var(--tk-dim)}
+html[data-theme=dark] body:not(.booking) :is(.info h2,.info b,.info dd,.info h1,article:not(.metrics article:last-child) strong,#report h2,.stub b,td,.account-page h1){color:var(--tk-ink)}
+html[data-theme=dark] :is(.eyebrow span,.kicker,.kind,.card .date,.info .date,#ticket-language-button svg,.secondary,.active,#report small,.account-page form+a){color:var(--tk-brand)}
+html[data-theme=dark] :is(.stub,th,td,.training-card+small,#codes,.gate,.metrics article,.charts article,#checked){border-color:var(--tk-line)}
+html[data-theme=dark] .boarding svg{background:white;border-radius:12px}
+html[data-theme=dark] .plot{background:radial-gradient(ellipse at 50% 80%,#30467c,transparent 67%)}
+html[data-theme=dark] body:not(.booking) #report .metrics article:not(:last-child){color:var(--tk-dim)}
+html[data-theme=dark] body:not(.booking) :is(#city-button,#period, #ticket-language-button){background:var(--tk-soft)}
+html[data-theme=dark] .loading{background:#1b2541}
+html[data-theme=dark] :is(.switch,#tabs,.stub:before,.stub:after){background:var(--tk-soft)}
+html[data-theme=dark] :is(.switch a[aria-current],.services div,#guide-panel li,#guide-panel aside,.account-page .mail-note){background:var(--tk-surface);color:var(--tk-ink)}
+html[data-theme=dark] :is(#guide-panel p,#about-panel .services p,#about-panel>p,.source,.promo-film>p,body:not(.booking) #notice){color:var(--tk-dim)}
+html[data-theme=dark] body:not(.booking) #cards .art strong{color:white}
+html[data-theme=dark] body:not(.booking) #cards label{color:#50d7ae}
+html[data-theme=dark] .buy,html[data-theme=dark] #guide-panel .go{background:var(--tk-action)}
+
+
+html[data-theme=dark] :is(#guide-panel,#about-panel) :is(li,aside,.services div){background-color:var(--tk-surface);color:var(--tk-ink)}
+html[data-theme=dark] :is(#guide-panel,#about-panel) :is(li,aside,.services div) p{color:var(--tk-dim)}
+html[data-theme=dark] :is(#guide-panel,#about-panel) :is(li,aside) a{color:var(--tk-brand)}
+html[data-theme=dark] body:not(.booking) .card small:not(.poster small){color:var(--tk-dim)}
+html[data-theme=dark] body:not(.booking) main>.mail-note{border-radius:12px;padding:12px 14px}

@@ -15,6 +15,15 @@ class Settings(BaseSettings):
     user_service_url: str = "http://localhost:8001"
     event_service_url: str = "http://localhost:8002"
     internal_api_key: str = Field(default="", pattern=r"^[!-~]*$", repr=False)
+    apple_pass_type_id: str = ""
+    apple_team_id: str = ""
+    apple_pass_cert: str = ""
+    apple_pass_key: str = Field(default="", repr=False)
+    apple_pass_password: str = Field(default="", repr=False)
+    apple_wwdr_cert: str = ""
+    google_wallet_class_id: str = ""
+    google_wallet_service_account: str = Field(default="", repr=False)
+    google_wallet_origin: str = ""
     smtp_host: str = ""
     smtp_port: int = 2525
     smtp_user: str = ""
@@ -87,3 +96,32 @@ class Alert(Base):
     lang: Mapped[str] = mapped_column(String(2))
     due: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     attempts: Mapped[int] = mapped_column(default=0)
+
+
+class AdminAction(Base):
+    __tablename__ = "admin_actions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(48))
+    target: Mapped[str] = mapped_column(String(120))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Gift(Base):
+    __tablename__ = "ticket_gifts"
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"), primary_key=True)
+    digest: Mapped[str | None] = mapped_column(String(64), unique=True)
+    expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    redeemed: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Incident(Base):
+    __tablename__ = "service_incidents"
+    __table_args__ = (
+        Index("ix_active_incident", "service", unique=True,
+              postgresql_where=text("ended IS NULL"), sqlite_where=text("ended IS NULL")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    service: Mapped[str] = mapped_column(String(16))
+    started: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

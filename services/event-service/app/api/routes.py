@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import require_admin, require_inventory_access
 from app.db.session import get_db
-from app.models import Event
+from app.models import AdminAction, Event
 from app.schemas import (
     MAX_INT,
     EventFilters,
@@ -20,12 +20,13 @@ from app.schemas import (
 )
 from app.services import events, venues
 from app.services.cache import SearchCache, get_cache
+from app.services.routes import Departure, publish
 
 router = APIRouter()
 DB = Annotated[AsyncSession, Depends(get_db)]
 Cache = Annotated[SearchCache, Depends(get_cache)]
 PathId = Annotated[int, Path(ge=1, le=MAX_INT)]
-admin_only = [Depends(require_admin)]
+Admin = Annotated[dict, Depends(require_admin)]
 
 
 @router.get("/events", response_model=EventPage, tags=["events"])
@@ -54,15 +55,23 @@ async def read_event(id: PathId, db: DB):
 
 
 @router.post(
+    "/events/routes", status_code=201, response_model=EventOut, tags=["events"]
+)
+async def publish_departure(body: Departure, db: DB, cache: Cache, admin: Admin):
+    departure = await publish(db, body, admin["sub"])
+    await cache.invalidate()
+    return departure
+
+
+@router.post(
     "/events",
     response_model=EventOut,
     response_model_exclude_none=True,
     status_code=201,
-    dependencies=admin_only,
     tags=["events"],
 )
-async def create_event(body: EventIn, db: DB, cache: Cache):
-    event = await events.create_event(db, body)
+async def create_event(body: EventIn, db: DB, cache: Cache, admin: Admin):
+    event = await events.create_event(db, body, actor=admin["sub"])
     await cache.invalidate()
     return event
 
@@ -71,20 +80,19 @@ async def create_event(body: EventIn, db: DB, cache: Cache):
     "/events/{id}",
     response_model=EventOut,
     response_model_exclude_none=True,
-    dependencies=admin_only,
     tags=["events"],
 )
-async def update_event(id: PathId, body: EventIn, db: DB, cache: Cache):
-    event = await events.update_event(db, id, body)
+async def update_event(id: PathId, body: EventIn, db: DB, cache: Cache, admin: Admin):
+    event = await events.update_event(db, id, body, actor=admin["sub"])
     await cache.invalidate()
     return event
 
 
 @router.delete(
-    "/events/{id}", status_code=204, dependencies=admin_only, tags=["events"]
+    "/events/{id}", status_code=204, tags=["events"]
 )
-async def delete_event(id: PathId, db: DB, cache: Cache):
-    await events.delete_event(db, id)
+async def delete_event(id: PathId, db: DB, cache: Cache, admin: Admin):
+    await events.delete_event(db, id, actor=admin["sub"])
     await cache.invalidate()
     return Response(status_code=204)
 
@@ -129,28 +137,27 @@ async def read_venue(id: PathId, db: DB):
     "/venues",
     response_model=VenueOut,
     status_code=201,
-    dependencies=admin_only,
     tags=["venues"],
 )
-async def create_venue(body: VenueIn, db: DB):
-    return await venues.create_venue(db, body)
+async def create_venue(body: VenueIn, db: DB, admin: Admin):
+    return await venues.create_venue(db, body, actor=admin["sub"])
 
 
 @router.put(
-    "/venues/{id}", response_model=VenueOut, dependencies=admin_only, tags=["venues"]
+    "/venues/{id}", response_model=VenueOut, tags=["venues"]
 )
-async def update_venue(id: PathId, body: VenueIn, db: DB, cache: Cache):
-    venue = await venues.update_venue(db, id, body)
+async def update_venue(id: PathId, body: VenueIn, db: DB, cache: Cache, admin: Admin):
+    venue = await venues.update_venue(db, id, body, actor=admin["sub"])
     # Название и город площадки входят в результаты поиска.
     await cache.invalidate()
     return venue
 
 
 @router.delete(
-    "/venues/{id}", status_code=204, dependencies=admin_only, tags=["venues"]
+    "/venues/{id}", status_code=204, tags=["venues"]
 )
-async def delete_venue(id: PathId, db: DB):
-    await venues.delete_venue(db, id)
+async def delete_venue(id: PathId, db: DB, admin: Admin):
+    await venues.delete_venue(db, id, actor=admin["sub"])
     return Response(status_code=204)
 
 
@@ -158,3 +165,9 @@ async def delete_venue(id: PathId, db: DB):
 async def health(db: DB):
     await db.execute(select(Event.id).limit(1))
     return {"status": "ok"}
+
+
+@router.get("/events/admin/history", tags=["admin"])
+async def history(db: DB, _: Admin, before: int = Query(MAX_INT, ge=1, le=MAX_INT)):
+    return (await db.scalars(select(AdminAction).where(AdminAction.id < before)
+                             .order_by(AdminAction.id.desc()).limit(50))).all()

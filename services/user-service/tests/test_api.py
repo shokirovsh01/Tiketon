@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 import bcrypt
 import jwt
 import pytest
-
 from app.core.config import get_settings
 from app.models import User
 
@@ -325,10 +324,9 @@ async def test_health_and_standalone_landing(client):
 
 @pytest.mark.anyio
 async def test_health_reports_database_error(client):
-    from sqlalchemy.exc import OperationalError
-
     from app.db.session import get_db
     from app.main import app
+    from sqlalchemy.exc import OperationalError
 
     class BrokenDatabase:
         async def execute(self, _):
@@ -418,3 +416,45 @@ async def test_concurrent_duplicate_registration_postgres(client):
     )
     assert sorted(r.status_code for r in results) == [201, 409, 409]
     assert (await client.post("/login", json=body)).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_profiles_moderation_and_revocation(client, session_factory):
+    async def account(email, admin=False):
+        body = {"email": email, "password": "password123"}
+        registered = (await client.post("/register", json=body)).json()
+        if admin:
+            async with session_factory() as db:
+                (await db.get(User, registered["id"])).role = "admin"
+                await db.commit()
+        pair = (await client.post("/login", json=body)).json()
+        return registered["id"], {"Authorization": "Bearer " + pair["access_token"]}, pair
+
+    aid, admin, _ = await account("team@example.com", True)
+    uid, auth, tokens = await account("guest@example.com")
+    accounts = "/users/admin/accounts"
+    assert (await client.get(accounts, headers=auth)).status_code == 403
+    assert (await client.get("/users/admin/history", headers=auth)).status_code == 403
+    data = (await client.get(accounts + "?q=guest", headers=admin)).json()
+    assert data["total"] == 1 and data["items"][0]["id"] == uid
+    assert "hashed_password" not in data["items"][0]
+    for _ in range(2):
+        response = await client.put("/users/me/favorites", headers=auth, json={"event": 14, "enabled": True})
+        assert response.status_code == 200
+    await client.put("/users/me/appearance", headers=auth, json={"cover": 3, "avatar": 2})
+    assert (await client.get("/users/me/preferences", headers=auth)).json() == {
+        "favorites": [14], "cover": 3, "avatar": 2,
+    }
+    assert (await client.get("/users/me/preferences", headers=admin)).json()["favorites"] == []
+    assert (await client.put(f"{accounts}/{aid}", headers=admin, json={"blocked": True})).status_code == 403
+    assert (await client.put(f"{accounts}/{uid}", headers=auth, json={"blocked": True})).status_code == 403
+    assert (await client.put(f"{accounts}/{uid}", headers=admin, json={"blocked": True})).status_code == 200
+    assert (await client.get("/users/me", headers=auth)).status_code == 403
+    assert (await client.post("/refresh", json={"refresh_token": tokens["refresh_token"]})).status_code == 403
+    login = {"email": "guest@example.com", "password": "password123"}
+    assert (await client.post("/login", json=login)).status_code == 403
+    assert (await client.put(f"{accounts}/{uid}", headers=admin, json={"blocked": False})).status_code == 200
+    assert (await client.get("/users/me", headers=auth)).status_code == 401
+    assert (await client.post("/login", json=login)).status_code == 200
+    history = (await client.get("/users/admin/history", headers=admin)).json()
+    assert [x["action"] for x in history] == ["user.unblock", "user.block"]

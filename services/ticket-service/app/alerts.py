@@ -1,13 +1,13 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from sqlalchemy import select
 
-from .clients import send_confirmation, mail_mode
-from .db import Alert, Ticket, settings, sessions
+from .clients import mail_mode, send_confirmation
+from .db import Alert, Ticket, sessions, settings
 
 
 async def process(db, http, now):
@@ -69,10 +69,13 @@ async def run():
 
 @asynccontextmanager
 async def lifespan(app):
-    task = asyncio.create_task(run())
+    from .monitoring import watch
+    tasks = [asyncio.create_task(run()), asyncio.create_task(watch())]
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task

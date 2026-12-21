@@ -1,0 +1,83 @@
+.admin-links{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.admin-links a,.quiet-button,.pager button,.role-tag{font-size:13px;font-weight:bold;border-radius:16px;padding:10px 15px;background:var(--tk-soft);color:var(--tk-brand);border:1px solid var(--tk-line)}
+.admin-links a:hover{background:var(--tk-action);color:#fff}
+#report article{scroll-margin-top:22px}
+.actions .export{background:#d8ff76;color:#161c36;border-color:transparent}
+.pulse-grid{display:grid;grid-template-columns:1.14fr 1fr;gap:18px;margin-bottom:18px}
+#pulse,#heat{min-width:0;display:flex;flex-direction:column}
+.sales-total{display:flex;gap:12px;align-items:baseline;margin:8px 0 15px}
+.sales-total b{font-size:34px;letter-spacing:-1px}
+.sales-total span,.pulse-info,.heat-info,.cell-key,.audit-row,.person-row p{font-size:13px;color:var(--tk-dim)}
+.daily-bars{flex:1;min-height:146px;display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:4px;background:repeating-linear-gradient(0deg,var(--tk-line) 0 1px,transparent 1px 25%)}
+.daily-bars .hour{position:relative;display:block;margin:0;padding:0;border:none;background:none;height:100%;min-height:140px;border-radius:7px}
+.daily-bars .hour:before,.daily-bars .hour:after{display:block;position:absolute;bottom:0;left:0;width:100%;content:"";border-radius:7px}
+.daily-bars .hour:before{height:var(--bar);background:linear-gradient(#8975f9,#3455e9);transition:height .45s}
+.daily-bars .hour[data-count="0"]:before{background:#b3c0e1}
+.daily-bars .hour:after{content:attr(data-label);color:var(--tk-dim);bottom:-21px;font-size:11px;text-align:center}
+.daily-bars .hour:is(:hover,:focus-visible){background:#697fff22}
+.daily-bars .hour:is(:hover,:focus-visible):before{background:#0cc89b}
+#pulse .pulse-info{margin:33px 0 0}
+#heat-event-button,#heat-event:not([hidden]){display:block;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;max-width:100%;font-size:14px;font-weight:600;background:var(--tk-soft);color:var(--tk-ink);border:1px solid var(--tk-line);margin:14px 0;padding:11px 37px 11px 15px;position:relative}
+#heat-event-button:after{position:absolute;content:"";right:16px;top:39%;width:7px;height:7px;transform:rotate(45deg);border:solid currentColor;border-width:0 2px 2px 0}
+#heat-event-button[aria-expanded=true]:after{transform:rotate(225deg)}
+.distribution{display:grid;grid-template-columns:18px repeat(var(--columns),minmax(0,1fr));gap:4px;justify-content:center;font:600 11px Arial;text-align:center}
+.distribution span{height:21px;display:grid;place-items:center;border-radius:6px}
+.distribution .lane{color:var(--tk-dim)}
+.distribution .available,.cell-key .available:before{background:var(--tk-soft);color:var(--tk-dim)}
+.distribution .confirmed,.cell-key .confirmed:before{background:#495ee7;color:white}
+.distribution .used,.cell-key .used:before{background:#54d4ae;color:#112e2a}
+.distribution .blocked,.cell-key .blocked:before{background:repeating-linear-gradient(-45deg,#8791ab,#8791ab 3px,#75839e 3px,#75839e 6px);color:#fff}
+#heat .heat-info{margin:9px 0}
+.cell-key{display:flex;align-items:center;gap:11px;flex-wrap:wrap;font-size:12px}
+.cell-key span:before{display:inline-block;content:"";width:10px;height:10px;border-radius:3px;margin-right:5px;box-shadow:0 0 0 1px #8592b23d}
+#alerts-center{padding-top:17px}
+#alerts-center summary{cursor:pointer;color:var(--tk-brand);font-weight:bold}
+.incidents{max-height:220px;overflow-y:auto}
+#report .critical{color:#da4960}
+#report .recovered{color:#0b936a}
+#accounts,#journal{margin:18px 0 24px}
+#accounts .user-filter{border-radius:14px;border:1px solid var(--tk-line);padding:13px 16px;width:min(100%,425px);font:15px Arial;background:var(--tk-soft);color:var(--tk-ink);margin:18px 0}
+.person-row,.pager,.audit-row{display:flex;align-items:center;gap:16px;justify-content:space-between}
+.person-row,.audit-row{border-top:1px solid var(--tk-line);padding:13px 0;overflow-wrap:anywhere}
+.person-row p{margin:4px 0 0}
+.person-row button,.role-tag,.pager button{padding:10px 14px;font-size:13px;border:none}
+.person-row .lock,.person-row .unlock{background:#ffe8ef;color:#9b183f}
+.person-row .unlock{background:#c7f9db;color:#00523b}
+.pager{justify-content:flex-start;margin-top:13px}
+.pager button:disabled{opacity:.45;cursor:auto}
+.audit-entries{max-height:440px;overflow:auto}
+.audit-row{display:grid;grid-template-columns:1fr 1fr 1.8fr 1fr;font-variant-numeric:tabular-nums}
+.audit-row b{color:var(--tk-ink)}
+#moderation{background:var(--tk-surface);color:var(--tk-ink);padding:27px;border:none;border-radius:24px;width:min(92vw,440px);overflow-wrap:anywhere}
+#moderation::backdrop{background:#09152eaa;backdrop-filter:blur(5px)}
+#moderation [value=no]{background:var(--tk-soft);color:var(--tk-ink);border:none}
+#moderation p{margin:16px 0 23px;color:var(--tk-dim)}
+html[data-theme=dark] #report #checks div{background:var(--tk-soft)}
+html[data-theme=dark] #checks .healthy span,html[data-theme=dark] #report .recovered{color:#5be4b3}
+html[data-theme=dark] #checks .offline span,html[data-theme=dark] #report .critical{color:#ff93ae}
+html[data-theme=dark] :is(#codes,#period-menu button[aria-checked=true]){color:var(--tk-brand)}
+html[data-theme=dark] body:not(.booking) #report .gate p{color:white}
+html[data-theme=dark] body:not(.booking) #report .gate p[data-state=ok]{color:#d8ff76}
+html[data-theme=dark] body:not(.booking) #report .gate p[data-state=error]{color:#ffa3b6}
+@media(max-width:820px){
+  .pulse-grid{grid-template-columns:minmax(0,1fr)}
+  .pulse-grid article{padding:20px}
+  .person-row,.audit-row{gap:9px}
+  .audit-row{grid-template-columns:1fr 1fr}
+  .audit-row span{text-align:right}
+  .admin-links{overflow-x:auto;flex-wrap:nowrap;padding-bottom:6px}
+  .admin-links a{white-space:nowrap}
+  .daily-bars{gap:3px}
+  #report .person-row button{padding:9px;font-size:12px}
+}
+@media(max-width:510px){
+  #accounts,#journal{padding:18px}
+  #accounts .person-row{flex-wrap:wrap}
+  .person-row div{min-width:0}
+  .top .actions{flex-wrap:wrap}
+  .actions .export{flex:1 0 100%}
+  .account-results{max-height:480px;overflow-y:auto}
+}
+
+
+@media(max-width:490px){body:not(.booking) header nav .logo{width:auto}}

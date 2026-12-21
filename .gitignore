@@ -5,3 +5,12 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.pyc
+
+# Wallet issuer material belongs outside the checkout.
+*.pkpass
+*.p12
+*.p8
+*.pem
+*.key
+*service-account*.json
+*service_account*.json

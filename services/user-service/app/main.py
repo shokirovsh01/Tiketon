@@ -17,6 +17,7 @@ from app.models import User
 app = FastAPI(title="Ticketon · User Service", version="1.0.0")
 
 MESSAGES = {
+    "ACCOUNT_BLOCKED": "Аккаунт заблокирован. Свяжитесь с администратором.",
     "EMAIL_ALREADY_EXISTS": "Этот email уже зарегистрирован",
     "INVALID_CREDENTIALS": "Неверный email или пароль",
     "INVALID_TOKEN": "Войдите с действующим токеном",

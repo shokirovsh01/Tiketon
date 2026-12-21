@@ -52,13 +52,13 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
     box(1.22,2.22,.19,white,0,1.11,dir*5.9)
     box(.74,.45,.11,glass,0,1.55,dir*5.82)
   }
-  const moving=[]
+  const moving=[],landscape=[]
   let train,jet
   if(plane){
     jet=buildJet({T,scene,mesh,matte,neon,box,white,rubber,glass,steel,cylinder,nearWall,vip})
   }else{
     train=buildExpress({T,scene,mesh,matte,neon,box,white,accent,rubber,glass,steel,roof,moving})
-    const meadow=new T.PlaneGeometry(145,164,112,140)
+    const meadow=new T.PlaneGeometry(240,400,138,194)
     const grass=meadow.attributes.position
     const shades=[]
     for(let i=0;i<grass.count;i++){
@@ -73,9 +73,9 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
     meadow.setAttribute('color',new T.Float32BufferAttribute(shades,3))
     const ground=mesh(meadow,new T.MeshStandardMaterial({vertexColors:true,flatShading:true}),0,-3.16,0)
     ground.rotation.x=-Math.PI/2
-    box(9,.26,150,matte(0x45434e),0,-3.04,0)
+    box(9,.26,364,matte(0x45434e),0,-3.04,0)
     for(const side of [-1,1]){
-      box(.16,.28,150,steel,side*1.85,-2.65,0)
+      box(.16,.28,364,steel,side*1.85,-2.65,0)
       for(const z of [-5,-3.5,4.1,5.6]){
         const wheel=cylinder(.61,.42,rubber,side*1.85,-2,z)
         wheel.rotation.set(0,0,Math.PI/2)
@@ -89,7 +89,7 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
       const h=3+Math.sin(i)*1.4
       for(let j=0;j<3;j++)mesh(new T.ConeGeometry(1.4-j*.3,h*.68,10),pine,0,h*(.49+j*.23),0,tree)
       mesh(new T.CylinderGeometry(.12,.22,h*.43,8),rubber,0,h*.2,0,tree)
-      scene.add(tree);moving.push(tree)
+      scene.add(tree);moving.push(tree);landscape.push([tree,tree.position.x,Math.sign(tree.position.x)])
     }
     // A faceted mountain ridge, with snow following the local elevation.
     const ridgeMaterial=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide})
@@ -107,7 +107,7 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
         colors.push(c.r,c.g,c.b)
       }
       ridge.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-      mesh(ridge,ridgeMaterial,0,0,0)
+      landscape.push([mesh(ridge,ridgeMaterial,0,0,0),0,side])
     }
   }
   let inside=false,portrait=false
@@ -139,9 +139,11 @@ function createTransport({T,scene,mesh,matte,neon,box,mode,V}){
     },
     animate(t,cam,outside){
       roof.visible=inside&&cam.position.y<3.02
-      nearWall.visible=inside||portrait||cam.position.y<8
+      nearWall.visible=outside||inside||portrait||cam.position.y<8
       jet?.update(t,cam,inside,outside)
-      train?.update(cam,inside)
+      if(train)scene.fog.density=.009*Math.min(1,36/Math.max(1,cam.position.length()))
+      train?.update(cam,inside,outside)
+      for(const [node,x,side] of landscape)node.position.x=x+side*Math.max(0,side*cam.position.x-11)
       for(let i=0;i<moving.length;i++){
         const obj=moving[i]
         if(obj.userData.start===undefined)obj.userData.start=obj.position.z

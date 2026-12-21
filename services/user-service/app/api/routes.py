@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Security, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError
-from sqlalchemy import select
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -17,6 +18,7 @@ from app.core.security import (
 )
 from app.db.session import get_db
 from app.models import User
+from app.models.user import AdminAction, Favorite
 from app.schemas.user import (
     Login,
     ProfileUpdate,
@@ -44,7 +46,10 @@ async def current_user(
     except (InvalidTokenError, ValueError, TypeError, OverflowError):
         raise HTTPException(status_code=401, detail="INVALID_TOKEN") from None
     user = await db.get(User, user_id)
-    if user is None or user.email != claims["email"] or user.role != claims["role"]:
+    if user and user.blocked:
+        raise HTTPException(403, "ACCOUNT_BLOCKED")
+    if (user is None or user.email != claims["email"] or user.role != claims["role"]
+            or user.session_version != claims.get("ver", 0)):
         raise HTTPException(status_code=401, detail="INVALID_TOKEN")
     return user
 
@@ -79,6 +84,8 @@ async def login(body: Login, db: Database):
         verify_password, body.password, user.hashed_password
     ):
         raise HTTPException(status_code=401, detail="INVALID_CREDENTIALS")
+    if user.blocked:
+        raise HTTPException(403, "ACCOUNT_BLOCKED")
     return TokenPair(
         access_token=make_token(user, "access"),
         refresh_token=make_token(user, "refresh"),
@@ -93,7 +100,10 @@ async def refresh(body: Refresh, db: Database):
     except (InvalidTokenError, ValueError, TypeError, OverflowError):
         raise HTTPException(status_code=401, detail="INVALID_TOKEN") from None
     user = await db.get(User, user_id)
-    if user is None or user.email != claims["email"] or user.role != claims["role"]:
+    if user and user.blocked:
+        raise HTTPException(403, "ACCOUNT_BLOCKED")
+    if (user is None or user.email != claims["email"] or user.role != claims["role"]
+            or user.session_version != claims.get("ver", 0)):
         raise HTTPException(status_code=401, detail="INVALID_TOKEN")
     return TokenPair(
         access_token=make_token(user, "access"),
@@ -132,6 +142,100 @@ async def update_user(
         raise HTTPException(status_code=404, detail="USER_NOT_FOUND")
     for key, value in body.model_dump(exclude_unset=True).items():
         setattr(target, key, value)
+    if user.role == "admin":
+        db.add(AdminAction(actor=str(user.id), action="user.edit", target=str(target.id)))
     await db.commit()
     await db.refresh(target)
     return target
+
+
+Member = Annotated[User, Depends(current_user)]
+
+
+def moderator(user: Member):
+    if user.role != "admin":
+        raise HTTPException(403, "FORBIDDEN")
+    return user
+
+
+Moderator = Annotated[User, Depends(moderator)]
+
+
+class Look(BaseModel):
+    avatar: int = Field(ge=0, le=5)
+    cover: int = Field(ge=0, le=3)
+
+
+@router.get("/users/me/preferences")
+async def preferences(user: Member, db: Database):
+    ids = await db.scalars(select(Favorite.event_id).filter_by(user_id=user.id))
+    return {"avatar": user.avatar, "cover": user.cover, "favorites": sorted(ids)}
+
+
+@router.put("/users/me/appearance")
+async def appearance(body: Look, user: Member, db: Database):
+    user.avatar, user.cover = body.avatar, body.cover
+    await db.commit()
+    return body
+
+
+class FavoriteChange(BaseModel):
+    event: int = Field(ge=1, le=MAX_USER_ID)
+    enabled: bool
+
+
+@router.put("/users/me/favorites")
+async def favorite(body: FavoriteChange, user: Member, db: Database):
+    await db.scalar(select(User.id).filter_by(id=user.id).with_for_update())
+    key = {"user_id": user.id, "event_id": body.event}
+    if body.enabled:
+        if not await db.get(Favorite, key):
+            count = await db.scalar(select(func.count()).select_from(Favorite).filter_by(user_id=user.id))
+            if count >= 300:
+                raise HTTPException(409, "INVALID_REQUEST")
+            db.add(Favorite(**key))
+    else:
+        await db.execute(delete(Favorite).filter_by(**key))
+    await db.commit()
+    return body
+
+
+@router.get("/users/admin/accounts")
+async def accounts(db: Database, _: Moderator, q: str = Query("", max_length=120),
+                   page: int = Query(1, ge=1, le=100000)):
+    search = q.strip().lower()
+    where = or_(*(func.lower(field).contains(search, autoescape=True)
+                  for field in (User.email, User.first_name, User.last_name)))
+    total = await db.scalar(select(func.count(User.id)).where(where))
+    users = await db.scalars(select(User).where(where).order_by(User.id.desc()).offset((page - 1)*12).limit(12))
+    return {"total": total, "page": page, "items": [
+        {"id": u.id, "email": u.email, "role": u.role, "blocked": u.blocked,
+         "name": " ".join(filter(None, [u.first_name, u.last_name]))}
+        for u in users
+    ]}
+
+
+class Moderation(BaseModel):
+    blocked: bool
+
+
+@router.put("/users/admin/accounts/{uid}")
+async def moderate(uid: int, body: Moderation, admin: Moderator, db: Database):
+    target = await db.scalar(select(User).filter_by(id=uid).with_for_update()) if 0 < uid <= MAX_USER_ID else None
+    if not target:
+        raise HTTPException(404, "USER_NOT_FOUND")
+    if target.role != "attendee" or target.id == admin.id:
+        raise HTTPException(403, "FORBIDDEN")
+    if target.blocked != body.blocked:
+        target.blocked = body.blocked
+        target.session_version += 1
+        db.add(AdminAction(actor=str(admin.id), action="user.block" if body.blocked else "user.unblock",
+                           target=str(uid)))
+        await db.commit()
+    return {"id": uid, "blocked": body.blocked}
+
+
+@router.get("/users/admin/history")
+async def history(db: Database, _: Moderator, before: int = Query(2147483647, ge=1, le=2147483647)):
+    return (await db.scalars(select(AdminAction).where(AdminAction.id < before)
+                             .order_by(AdminAction.id.desc()).limit(50))).all()

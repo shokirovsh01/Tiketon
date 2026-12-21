@@ -1,0 +1,86 @@
+.account-page{padding-top:38px}
+.account-page h1{font-size:clamp(38px,5vw,61px);margin:10px 0 24px}
+.account-page h2{font-size:clamp(22px,2.6vw,30px);letter-spacing:-1px;margin:0}
+.account-page .layout{grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}
+.account-page .card{padding:clamp(22px,3vw,35px);background:var(--tk-surface);min-width:0;display:block;border:1px solid var(--tk-line)}
+.account-page .card[hidden],#member[hidden],.look-picker[hidden],#watchlist[hidden]{display:none}
+.account-page .contacts .mail-note,.explain{font:14px/1.55 Arial;margin:9px 0 22px;color:var(--tk-dim);background:none;padding:0;border:0}
+.account-page .contacts input{font-size:15px}
+.contacts .secondary,.contacts form+a{color:var(--tk-brand);display:inline-block;background:var(--tk-soft);padding:11px 16px;font-size:14px;border-radius:29px;border:none;font-weight:700;margin:13px 10px 0 0}
+.contacts .status:empty{display:none}
+.contacts .status:not(:empty){margin:14px 0 0}
+#member{position:relative}
+[data-cover="0"]{--dusk:#262869;--sky:#7754cb;--sun:#ffbd79;--sea:#ea6199}
+[data-cover="1"]{--dusk:#063649;--sky:#116693;--sun:#adffcd;--sea:#3dddc5}
+[data-cover="2"]{--dusk:#121736;--sky:#3d44aa;--sun:#aff2ff;--sea:#7b8ffb}
+[data-cover="3"]{--dusk:#4d2454;--sky:#a03e81;--sun:#ffe9be;--sea:#fc8d6d}
+.passport,.cover-opt{background:radial-gradient(circle at 80% 78%,var(--sea),transparent 41%),linear-gradient(115deg,var(--dusk),var(--sky));position:relative;isolation:isolate;overflow:hidden}
+.passport{min-height:222px;border-radius:26px;color:white;display:flex;align-items:center;gap:22px;padding:34px 38px;box-shadow:0 18px 35px #17246214}
+.passport .portrait{flex:0 0 120px;height:120px;display:grid;place-items:center;background:#ffffff1f;backdrop-filter:blur(10px);border-radius:50%;border:1px solid #ffffff8f;box-shadow:0 6px 28px #1c164033,inset 0 2px 30px #ffffff2e}
+.character{width:100%;height:100%;max-width:150px;display:flex;align-items:center;justify-content:center}
+.character svg{width:100%;height:auto;overflow:visible}
+.character .eyes{transform-origin:center;transform-box:fill-box}
+.passport .identity{min-width:0;text-shadow:0 2px 14px #12173970}
+.passport #display-name{font-size:clamp(29px,3.4vw,48px);letter-spacing:-.055em;overflow-wrap:anywhere;margin:7px 0}
+.identity small{color:#f1eeff;text-transform:uppercase;letter-spacing:2.5px;font-size:11px;font-weight:bold}
+#mileage{font-size:16px;font-weight:600;min-height:18px}
+.passport .customize{margin-left:auto;align-self:flex-start;flex:none;border:1px solid #ffffff70;background:#15133770;backdrop-filter:blur(16px);border-radius:16px;padding:12px 15px;font-size:14px;color:white}
+.orbit-art,.orbit-art:before,.orbit-art:after,.orbit-art div,.orbit-art span{position:absolute;pointer-events:none}
+.orbit-art{inset:0;z-index:-1;overflow:hidden;background:radial-gradient(circle at 20% 30%,#fff4 .8px,transparent 1.5px) 0 0/53px 47px}
+.orbit-art div{width:168px;height:168px;background:linear-gradient(150deg,#fffce6,var(--sun) 34%,var(--sea) 80%);border-radius:50%;right:17%;top:36%;box-shadow:0 0 80px var(--sea),inset -22px -29px 41px #3610425e}
+.orbit-art:before,.orbit-art:after{content:"";width:500px;height:92px;border:3px solid #fff7;right:calc(17% - 166px);top:51%;border-radius:50%;rotate:-22deg}
+.orbit-art:before{z-index:-1}
+.orbit-art:after{border-width:0 1px 17px;border-bottom-color:#ffedbe8a;border-top-color:transparent}
+.orbit-art span{font-size:32px;color:#fff;right:44%;top:23%}
+.orbit-art span:nth-child(3){right:7%;top:63%;font-size:50px}
+.orbit-art span:last-child{right:56%;top:82%;font-size:15px}
+.look-picker{padding:24px;background:var(--tk-surface);border-radius:22px;margin-top:14px}
+.options{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.options b{width:115px;font-size:15px}
+.options .option{border:2px solid transparent;border-radius:15px;padding:0}
+.options .option[aria-pressed=true]{box-shadow:0 0 0 3px var(--tk-brand);border-color:var(--tk-surface)}
+.options .avatar-opt{width:62px;height:62px;background:var(--tk-soft)}
+.options .cover-opt{width:97px;height:49px}
+.look-picker .dismiss-look{color:var(--tk-ink);background:var(--tk-soft);margin-left:10px}
+.look-error{display:block;color:#d83262}
+.medal{display:flex;align-items:center;gap:15px;padding:18px 0;border-top:1px solid var(--tk-line)}
+.medal .coin{width:58px;height:58px;flex:none;border-radius:50%;background:linear-gradient(140deg,#e0e6fc,#a8b1d9);box-shadow:inset 0 -5px 1px #16224426,inset 0 3px 1px #ffffff85;color:#434b7f;font-size:29px;display:grid;place-items:center}
+.medal[data-earned=true] .coin{background:linear-gradient(120deg,#fff492,#fdaf42);color:#9c4602}
+.medal-info{flex:1;display:grid;gap:6px}
+.medal-info span,.medal strong{font-size:13px;color:var(--tk-dim)}
+.medal strong{font-size:16px}
+.medal-info progress{height:6px;width:100%;border:0;border-radius:5px;overflow:hidden;accent-color:var(--tk-brand)}
+.medal-info progress::-webkit-progress-bar{background:var(--tk-soft)}
+.medal-info progress::-webkit-progress-value{background:var(--tk-brand)}
+.globe-link{display:block;margin-top:16px;color:var(--tk-brand);font-weight:bold}
+#watchlist{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-top:19px}
+#watchlist a{padding:13px 18px;background:var(--tk-surface);color:var(--tk-ink);border-radius:18px;font-size:14px}
+#watchlist a:first-child{font-weight:bold;color:var(--tk-brand)}
+@media(prefers-reduced-motion:no-preference){
+ .character .eyes{animation:blink 5s infinite}
+ .passport .character{animation:drift 5s ease-in-out infinite}
+ .orbit-art div{animation:drift 12s ease-in-out infinite}
+ .orbit-art span{animation:spark 4s ease-in-out infinite}
+ .orbit-art span:last-child{animation-delay:-1.4s}
+ .medal[data-earned=true] .coin{animation:win 1.4s ease-out}
+ @keyframes drift{50%{transform:translateY(-4px) rotate(-5deg)}}
+ @keyframes blink{0%,41%,46%,100%{transform:scaleY(1)}44%{transform:scaleY(.07)}}
+ @keyframes spark{50%{opacity:.36;transform:rotate(48deg)}}
+ @keyframes win{from{transform:rotateY(-360deg) scale(.64)}}
+}
+@media(max-width:760px){
+  .account-page .layout{grid-template-columns:1fr}
+  .passport{flex-wrap:wrap;padding:24px;gap:14px}
+  .passport .portrait{flex-basis:80px;height:80px}
+  .passport .identity{flex:1}
+  .passport .customize{margin:3px 0 0}
+  .orbit-art{opacity:.59;right:-23%}
+  .options{gap:7px}
+  .options b{width:100%}
+  .options .avatar-opt{width:40px;height:40px}
+  .options .cover-opt{width:58px;height:38px}
+  .look-picker{padding:16px}
+  .look-picker button{padding:12px 15px;font-size:14px}
+  .medal .coin{width:44px;height:44px;font-size:23px}
+  #mileage{font-size:14px}
+}

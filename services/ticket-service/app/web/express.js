@@ -94,8 +94,24 @@ function buildExpress({T,scene,mesh,matte,neon,box,white,accent,rubber,glass,ste
   scene.add(canopy)
   box(5.78,.17,12,pearl,0,3.1,0,canopy)
   for(const side of [-1,1])box(.14,.06,12,accent,side*2.66,3.21,0,canopy)
-  return {update(cam,inside){
-    const slide=T.MathUtils.smoothstep(cam.position.y,5,15)
+  const sideGlass=new T.Group()
+  scene.add(sideGlass)
+  for(const side of [-1,1]){
+    box(.26,.59,12.03,pearl,side*2.825,2.795,0,sideGlass)
+    box(.085,1.34,11.95,windowGlass,side*2.968,1.59,0,sideGlass)
+    box(.11,.067,11.9,steel,side*2.975,2.245,0,sideGlass)
+    for(let n=0;n<=6;n++)box(.095,1.34,.124,pearl,side*2.98,1.59,n*1.94-5.82,sideGlass)
+    for(const z of [-6.7,-3.8,4.5,9.7,12.4,27.6,30.4]){
+      const wheel=mesh(new T.CylinderGeometry(.676,.676,.42,24),rubber,side*1.86,-1.84,z)
+      wheel.rotation.z=Math.PI/2
+      const axle=mesh(new T.CylinderGeometry(.39,.39,.44,20),steel,side*1.86,-1.84,z)
+      axle.rotation.z=Math.PI/2
+    }
+  }
+  box(4.93,.65,24,rubber,0,-1.75,19.96)
+  return {update(cam,inside,outside){
+    sideGlass.visible=outside||!inside&&cam.position.y<6
+    const slide=outside?0:T.MathUtils.smoothstep(cam.position.y,5,15)
     canopy.visible=!inside&&slide<1
     canopy.position.z=slide*12.3
     canopy.position.y=-slide*.34

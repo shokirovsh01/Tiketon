@@ -7,7 +7,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .clients import mail_mode
-from .db import MailAttempt, Ticket
+from .db import Gift, MailAttempt, Ticket
 
 COOLDOWN = 60
 MAX_PER_TICKET = 4
@@ -22,7 +22,14 @@ def seconds_since(attempt):
 
 async def latest(db, ticket_id):
     return await db.scalar(
-        select(MailAttempt).where(MailAttempt.ticket_id == ticket_id)
+        select(MailAttempt).where(
+            MailAttempt.ticket_id == ticket_id,
+            ~select(Gift.ticket_id).where(
+                Gift.ticket_id == ticket_id,
+                Gift.redeemed.is_not(None),
+                Gift.redeemed > MailAttempt.requested_at,
+            ).exists(),
+        )
         .order_by(MailAttempt.id.desc()).limit(1)
     )
 
@@ -46,7 +53,7 @@ async def claim(db, ticket):
     if db.get_bind().dialect.name == "postgresql":
         await db.execute(text("SELECT pg_advisory_xact_lock(81477029)"))
     status = await db.scalar(
-        select(Ticket.status).where(Ticket.id == ticket.id).with_for_update()
+        select(Ticket.status).where(Ticket.id == ticket.id, Ticket.user_id == ticket.user_id).with_for_update()
     )
     if status != "confirmed":
         return None

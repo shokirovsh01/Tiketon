@@ -25,7 +25,7 @@ async function subscribe(event,kind,enabled){
 }
 function travelActions(target,ticket){
   action(target,travelText('В календарь','Ба тақвим','Calendar'),async()=>{
-    const res=await fetch('/tickets/'+ticket.id+'/calendar',{headers:{Authorization:'Bearer '+sessionStorage.access_token}})
+    const res=await fetch('/tickets/'+ticket.id+'/calendar?lang='+document.documentElement.lang,{headers:{Authorization:'Bearer '+sessionStorage.access_token}})
     if(!res.ok)throw Error('Ошибка')
     const a=document.createElement('a')
     a.href=URL.createObjectURL(await res.blob())
@@ -44,6 +44,7 @@ function travelActions(target,ticket){
   }).catch(()=>{})
 }
 function globe(canvas){
+  let routes=[]
   const ctx=canvas.getContext('2d')
   const R=165,rad=Math.PI/180
   let angle=61,drag=null
@@ -77,17 +78,18 @@ function globe(canvas){
     for(let lon=-180;lon<180;lon+=15)line(Array.from({length:91},(_,i)=>[lon,2*i-90]),'#ffffff36')
     for(let lat=-75;lat<=75;lat+=15)line(Array.from({length:181},(_,i)=>[2*i-180,lat]),'#ffffff36')
     for(const p of coast)line(p,'#accfff',2)
-    for(const name of ['Дубай','Ташкент']){
-      const [a,b]=tripPoints[name]
-      line(Array.from({length:41},(_,i)=>[68.77+(b-68.77)*i/40,38.56+(a-38.56)*i/40,R+20*Math.sin(i*Math.PI/40)]),'#d6ff59',3)
+    for(const [from,to] of routes){
+      const [lat,lon]=tripPoints[from],[a,b]=tripPoints[to]
+      line(Array.from({length:41},(_,i)=>[lon+(b-lon)*i/40,lat+(a-lat)*i/40,R+20*Math.sin(i*Math.PI/40)]),'#d6ff59',3)
     }
     for(const [name,[lat,lon]] of Object.entries(tripPoints)){
-      if(name==='Худжанд')continue
       const [x,y,z]=point(lon,lat)
       if(z<=0)continue
       ctx.fillStyle='#d6ff59';ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()
       ctx.fillStyle='white';ctx.font='bold 19px Arial'
-      ctx.fillText(name,x+10,y+(name==='Ташкент'?-17:name==='Дубай'?20:5))
+      const offset={'Ташкент':-21,'Дубай':19,'Душанбе':24,'Худжанд':2}[name]
+      const label=window.TK?.city(name)?.name||name
+      ctx.fillText(label,x+10,y+offset)
     }
   }
   canvas.setAttribute('aria-label',travelText('Вращайте глобус перетаскиванием','Кураро гардонед','Drag to rotate the globe'))
@@ -96,11 +98,18 @@ function globe(canvas){
   canvas.onlostpointercapture=()=>drag=null
   canvas.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){angle+=e.key==='ArrowLeft'?-12:12;draw()}}
   draw()
+  return items=>{
+    routes=[...new Map(items.map(item=>routeFor(item.title)).filter(Boolean)
+      .map(({names})=>[[...names].sort().join('|'),names])).values()]
+    draw()
+  }
 }
 async function travelHome(){
   const data=await api('/tickets/me/travel')
   const box=document.createElement('details')
   box.className='journeys-box'
+  box.id='journeys'
+  box.open=location.hash==='#journeys'
   box.innerHTML='<summary></summary><div class="travel-grid"><canvas tabindex="0" width="640" height="400"></canvas><div class="trip-list"></div></div>'
   const list=box.querySelector('.trip-list')
   const points=travelText('баллов','хол','points')
@@ -128,13 +137,24 @@ async function travelHome(){
     action(list,(a.kind==='wait'?'⏳':'⏰')+' №'+a.event+' ×',async btn=>{await subscribe(a.event,a.kind,false);btn.remove()})
   }
   $('#tabs').before(box)
-  globe(box.querySelector('canvas'))
-  fetch('/events?size=100').then(r=>r.json()).then(({items})=>{
-    for(const e of items||[]){
-      if(!routeFor(e.title)||new Date(e.date_time)<new Date())continue
+  function revealGlobe(){
+    if(location.hash!=='#journeys')return
+    box.open=true
+    requestAnimationFrame(()=>box.scrollIntoView({block:'start'}))
+  }
+  addEventListener('hashchange',revealGlobe)
+  document.querySelector('nav a[href="/wallet/#journeys"]')?.addEventListener('click',revealGlobe)
+  revealGlobe()
+  const drawRoutes=globe(box.querySelector('canvas'))
+  const catalog=window.TK?TK.catalog():fetch('/events?size=100').then(r=>r.json()).then(d=>d.items)
+  catalog.then(items=>{
+    const upcoming=items.filter(e=>['flight','train','bus'].includes(e.category)&&Date.parse(e.date_time)>Date.now())
+    drawRoutes([...trips,...upcoming])
+    for(const e of upcoming){
       const link=document.createElement('a')
       link.href='/events/?id='+e.id
-      link.textContent=e.title+' · '+e.price+' '+e.currency+' ↗'
+      const date=new Date(e.date_time).toLocaleString(window.ticketLocale,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Dushanbe'})
+      link.textContent=e.title+' · '+e.venue_name+' · '+date+' · '+e.price+' '+e.currency+' ↗'
       list.append(link)
     }
   }).catch(()=>{})

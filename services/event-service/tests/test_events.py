@@ -242,3 +242,12 @@ async def test_failures_use_common_format(api, failure, status, code):
 
 async def test_health(api):
     assert (await api.get("/health")).json() == {"status": "ok"}
+
+
+async def test_admin_history(api, make_event):
+    event = await make_event()
+    assert (await api.get("/events/admin/history", headers=USER)).status_code == 403
+    assert (await api.delete(f"/events/{event['id']}", headers=ADMIN)).status_code == 204
+    log = (await api.get("/events/admin/history", headers=ADMIN)).json()
+    assert [row["action"] for row in log[:2]] == ["event.delete", "event.create"]
+    assert log[0]["target"] == str(event["id"])

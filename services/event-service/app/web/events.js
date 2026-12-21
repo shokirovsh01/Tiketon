@@ -1,8 +1,8 @@
 const $ = selector => document.querySelector(selector)
 const ZONE = 'Asia/Dushanbe'
 const SIZE = 12
-const CATEGORIES = {concert:'Концерты',theatre:'Театр',exhibition:'Выставки',flight:'Самолёт',train:'Поезд'}
-const LAYOUT_TAGS = {'flight-36':'АВИА','private-8':'JET','rail-24':'ПОЕЗД'}
+const CATEGORIES = {concert:'Концерты',theatre:'Театр',exhibition:'Выставки',flight:'Самолёт',train:'Поезд',bus:'Автобус',cinema:'Кино',park:'Парк',ocean:'Океанариум',opera:'Опера'}
+const LAYOUT_TAGS = {'flight-36':'АВИА','private-8':'JET','rail-24':'ПОЕЗД','bus-24':'АВТОБУС','cinema-48':'КИНО','park-24':'ПАРК','ocean-24':'ОКЕАН','opera-60':'ОПЕРА'}
 
 const params = new URLSearchParams(location.search)
 const filters = {city:params.get('city')||'',category:params.get('category')||'',date:params.get('date')||''}
@@ -67,7 +67,11 @@ function card(event,index){
   el.querySelector('.foot span').textContent = event.available_tickets ? 'Осталось: '+event.available_tickets : 'Билетов нет'
   el.classList.toggle('gone',!event.available_tickets)
   tilt(el)
-  return el
+  if(!window.discover)return el
+  const item=document.createElement('div')
+  item.className='catalog-item'
+  item.append(el,discover.heart(event))
+  return item
 }
 function notice(text,retry){
   const box = $('#notice')
@@ -138,10 +142,14 @@ async function load(reset){
 }
 async function loadCities(){
   try{
-    const venues = await api('/venues?size=100')
-    const cities = new Set(venues.items.map(venue=>venue.city))
+    const cities = new Set()
+    for(let page=1;page<=100000;page++){
+      const venues = await api('/venues?size=100&page='+page)
+      for(const venue of venues.items)cities.add(venue.city)
+      if(!venues.items.length||page*100>=venues.total)break
+    }
     if(filters.city)cities.add(filters.city)
-    $('#city').append(...[...cities].sort().map(city=>new Option(({Dushanbe:'Душанбе',Khujand:'Худжанд'})[city]||city,city)))
+    $('#city').append(...[...cities].sort().map(city=>new Option(window.TK?.places.find(p=>p.id===city)?.name||city,city)))
     $('#city').value = filters.city
   }catch{ /* Без списка городов остальные фильтры работают. */ }
 }
@@ -205,6 +213,15 @@ async function showEvent(id){
       view.querySelector('.seats').hidden = !event.seat_layout
     }
     root.replaceChildren(view)
+    if(window.discover){
+      const group=root.querySelector('article .info')
+      const details=document.createElement('div')
+      details.className='when-and-where'
+      group.querySelector('dl').after(details)
+      TK.countdown(details,event)
+      TK.weather(details,event)
+      root.querySelector('.poster').append(discover.heart(event))
+    }
   }catch(error){
     const back = document.createElement('a')
     back.className = 'back'
@@ -223,17 +240,6 @@ if(sessionStorage.access_token){
 // После возврата кнопкой «Назад» остаток и вход могли измениться.
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 params.has('id') ? showEvent(params.get('id')) : showList()
-
-if(sessionStorage.access_token){
-  fetch('/users/me',{headers:{Authorization:'Bearer '+sessionStorage.access_token}})
-    .then(r=>r.ok?r.json():null).then(user=>{
-      if(user?.role!=='admin')return
-      const link=document.createElement('a')
-      link.href='/wallet/admin/'
-      link.textContent='Статистика'
-      $('nav').append(link)
-    }).catch(()=>{})
-}
 
 const motionAllowed=matchMedia('(prefers-reduced-motion:no-preference)')
 const deck=$('.deck')

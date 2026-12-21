@@ -1,0 +1,113 @@
+/* Consistent controls and breakpoints across catalogue, accounts and checkout. */
+html{scroll-padding-top:86px}
+body header.tn-header{
+  position:sticky;top:0;z-index:70;width:100%;border-bottom:1px solid var(--tk-line);
+  background:var(--tk-surface);background:color-mix(in srgb,var(--tk-surface) 92%,transparent);
+  backdrop-filter:blur(22px) saturate(140%)
+}
+body.booking header.tn-header{
+  --tk-surface:#141e36;--tk-soft:#283451;--tk-line:#ffffff26;--tk-ink:#f9faff;--tk-dim:#dce6ff;--tk-brand:#bdd0ff;
+  position:absolute;background:linear-gradient(#090c20ad,#0714330a);backdrop-filter:none;border:0
+}
+body header nav.tn:has(#ticket-language){
+  width:min(1160px,92%);padding:0;margin:auto;position:relative;display:flex;align-items:center;gap:16px;
+  flex-wrap:nowrap;min-height:0;height:72px;font:600 14px/1.25 Arial,sans-serif;letter-spacing:0;color:var(--tk-ink)
+}
+body.booking header nav.tn:has(#ticket-language){width:91%;max-width:none;border-bottom:1px solid var(--tk-line)}
+.tn [hidden]{display:none!important}
+.tn :where(button,a){text-decoration:none;cursor:pointer;box-sizing:border-box;white-space:nowrap}
+.tn :is(a,button):focus-visible{outline:3px solid var(--tk-brand);outline-offset:2px}
+.tn .tn-brand{display:flex;gap:8px;align-items:center;letter-spacing:-1.65px;font:700 28px/1 Arial;color:var(--tk-ink);margin-right:clamp(4px,2vw,27px)}
+.tn .tn-brand i{display:block;width:35px;height:35px;background:url(/wallet/ticketon.svg) center/contain no-repeat;flex-shrink:0}
+.tn svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}
+.tn .tn-links,.tn .tn-tools,.tn .tn-user,.tn .tn-more{display:flex;align-items:center;gap:3px}
+.tn .tn-link,.tn .tn-person,.tn #account,.tn #tk-theme,.tn .tn-tools #ticket-language-button{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;color:var(--tk-dim);background:transparent;
+  font:600 14px/1.25 Arial,sans-serif;letter-spacing:0;border:1px solid transparent;border-radius:14px;
+  padding:0 13px;margin:0;min-height:42px;min-width:0;width:auto;box-shadow:none;
+  transition:color .18s,background-color .18s,box-shadow .18s,transform .2s
+}
+.tn .tn-link:is(:hover,[aria-expanded=true]),.tn .tn-person:is(:hover,[aria-expanded=true]),.tn #tk-theme:hover,
+html body nav.tn .tn-tools #ticket-language-button:is(:hover,[aria-expanded=true]){
+  color:var(--tk-ink);background:var(--tk-soft);border-color:transparent;box-shadow:none
+}
+nav.tn .tn-link[aria-current],nav.tn .tn-link.tn-here,nav.tn .tn-person.tn-here,
+body.booking .tn #mine[aria-current]{background:#e8edff;color:#2344df}
+html[data-theme=dark] nav.tn .tn-link[aria-current],html[data-theme=dark] nav.tn .tn-here,
+body.booking nav.tn .tn-link[aria-current]{background:#33488870;color:#c5d3ff;box-shadow:inset 0 0 0 1px #91aaff24}
+.tn .tn-link[aria-current] svg{stroke-width:2}
+.tn .tn-more{position:relative;margin-left:-14px}
+.tn .tn-down{height:15px;width:15px;stroke-width:2.3;transition:transform .19s}
+.tn [aria-expanded=true] .tn-down{transform:rotate(180deg)}
+.tn .tn-tools{margin-left:auto;gap:2px;padding:1px;border:1px solid var(--tk-line);border-radius:25px}
+html body nav.tn .tn-tools #ticket-language-button,nav.tn .tn-tools #tk-theme{
+  height:38px;min-height:38px;background:transparent;border-radius:22px;color:var(--tk-ink);border-color:transparent
+}
+html body nav.tn .tn-tools #ticket-language-button{padding:0 9px 0 12px;gap:5px;font-size:13px}
+html body nav.tn #ticket-language-button svg{height:16px;width:16px;color:var(--tk-dim)}
+nav.tn .tn-tools #tk-theme{width:38px;flex:0 0 38px;padding:0;scale:1}
+.tn .tn-tools #tk-theme:before{content:"";position:absolute;transform:translateX(-20px);height:16px;width:1px;background:var(--tk-line)}
+.tn .tn-person{padding:0 6px;gap:8px;color:var(--tk-ink);border-radius:24px}
+.tn .tn-initials{display:grid;place-items:center;background:linear-gradient(148deg,#527aff,#4e31d2);color:white;font-size:13px;
+  width:34px;height:34px;border-radius:50%;line-height:1;box-shadow:inset 0 1px 0 #ffffff4d}
+.tn .tn-name{max-width:110px;text-overflow:ellipsis;overflow:hidden}
+.tn .tn-user{position:relative}
+.tn .tn-user:empty{display:none}
+.tn .tn-user #account.tn-login{flex-direction:row-reverse;color:#fff;font-weight:700;background:#344ffa;padding-inline:18px;border-radius:24px}
+.tn .tn-user #account.tn-login:hover{background:#2442df;transform:translateY(-1px)}
+.tn .tn-pop{
+  position:absolute;z-index:2;top:calc(100% + 13px);right:0;width:244px;padding:7px;display:flex;flex-direction:column;gap:2px;
+  max-height:calc(100dvh - 91px);overflow-y:auto;overscroll-behavior:contain;background:var(--tk-surface);
+  border:1px solid var(--tk-line);border-radius:20px;box-shadow:0 22px 55px #070e2929,0 4px 12px #0001;transform-origin:95% 0
+}
+@media(prefers-reduced-motion:no-preference){
+  .tn .tn-pop{animation:tn-open .2s cubic-bezier(.14,.78,.36,1)}
+  @keyframes tn-open{from{opacity:0;transform:translateY(-7px) scale(.97)}}
+}
+.tn .tn-pop .tn-link,.tn .tn-pop #account{justify-content:flex-start;gap:12px;min-height:45px;flex:none;width:100%;color:var(--tk-ink)}
+.tn .tn-pop .tn-link svg{color:var(--tk-dim)}
+.tn .tn-pop .tn-logout{color:#c1264e;margin-top:4px}
+.tn .tn-pop .tn-logout svg{color:inherit}
+html[data-theme=dark] .tn .tn-pop .tn-logout,.booking .tn .tn-pop .tn-logout{color:#ff98ac}
+.tn .tn-shortcut,.tn .tn-toggle[aria-expanded=true] .tn-menu,.tn .tn-toggle[aria-expanded=false] .tn-close{display:none}
+@media(max-width:1210px){
+  body header nav.tn:has(#ticket-language){gap:9px;width:94%}
+  .tn .tn-link{padding-inline:9px;font-size:13px;gap:6px}
+  .tn .tn-brand{margin-right:4px;font-size:25px}
+  .tn .tn-more{margin-left:-8px}
+  .tn .tn-name{display:none}
+}
+@media(min-width:881px) and (max-width:980px){
+  .tn:not(.tn-small) .tn-links .tn-link svg{display:none}
+}
+body header nav.tn.tn-small:has(#ticket-language){gap:8px}
+.tn.tn-small .tn-brand{margin-right:auto}
+.tn-small .tn-more,.tn-small .tn-user{position:static;margin:0}
+.tn-small .tn-pop{right:0;top:calc(100% + 7px);width:min(325px,100%);padding:10px}
+.tn-small .tn-links{display:flex;align-items:stretch;flex-direction:column;gap:2px;border-bottom:1px solid var(--tk-line);padding-bottom:6px;margin-bottom:4px}
+.tn-small .tn-pop .tn-link{font-size:15px;min-height:46px;padding-inline:14px}
+.tn-small .tn-pop .tn-tools{width:100%;margin:6px 0 0;justify-content:space-between;border:0;border-top:1px solid var(--tk-line);border-radius:0;padding:9px 0 0}
+nav.tn-small .tn-pop .tn-tools #tk-theme,html body nav.tn-small .tn-tools #ticket-language-button{background:var(--tk-soft);height:44px;min-height:44px;min-width:44px}
+nav.tn-small .tn-pop .tn-tools #tk-theme:before{display:none}
+.tn-small #ticket-language-button svg:first-child{display:block}
+.tn-small .tn-shortcut{display:flex}
+.tn-small .tn-shortcut span,.tn-small .tn-person .tn-down,.tn-small .tn-name{display:none}
+.tn-small .tn-shortcut,.tn-small .tn-toggle,.tn-small .tn-person{width:44px;height:44px;min-height:44px;padding:0;flex:none;border-radius:50%;color:var(--tk-ink)}
+.tn-small .tn-shortcut svg,.tn-small .tn-toggle svg{width:22px;height:22px}
+.tn-small .tn-toggle{background:var(--tk-soft)}
+body.booking .tn-small .tn-toggle{background:#ffffff1c}
+@media(max-width:880px){
+  html{scroll-padding-top:73px}
+  body header nav.tn.tn-small:has(#ticket-language){height:62px;gap:4px}
+  body.booking header nav.tn.tn-small:has(#ticket-language){height:58px;width:93%}
+  .tn-small .tn-brand{font-size:24px;gap:5px;letter-spacing:-1.35px}
+  .tn-small .tn-brand i{width:30px;height:30px}
+  .tn-small .tn-user #account.tn-login{padding-inline:14px;min-height:42px}
+  .tn-small .tn-login svg{display:none}
+}
+@media(max-width:355px){
+  .tn-small .tn-brand{font-size:21px}
+  .tn-small .tn-brand i{width:25px;height:25px}
+  body header nav.tn.tn-small:has(#ticket-language){gap:1px}
+  .tn-small .tn-user #account.tn-login{padding-inline:11px;font-size:13px}
+}

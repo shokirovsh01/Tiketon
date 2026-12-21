@@ -75,13 +75,7 @@ article.issued{outline:2px solid #27ba85;outline-offset:3px}
 }
 .art{container-type:inline-size}
 
-.help-nav{display:flex;gap:20px;align-items:center;font-weight:600;white-space:nowrap}
-.booking .help-nav{display:none}
-@media(max-width:1020px){
-  nav:has(.help-nav){height:auto;min-height:66px;flex-wrap:wrap;padding:13px 0;gap:12px}
-  .help-nav{order:5;width:100%;font-size:14px;justify-content:center;padding:10px 0 1px;border-top:1px solid #e6eaf4}
-  .booking nav:has(.help-nav){padding:0;flex-wrap:nowrap;min-height:0}
-}
+
 
 .training-card{display:grid;gap:22px;padding:22px;margin:18px 0 12px;border-radius:20px;background:radial-gradient(ellipse at 105% 0%,#8d96ff,transparent 55%),linear-gradient(125deg,#121935,#344cff);color:white;box-shadow:0 10px 25px #2538b330}
 .training-card strong{font:600 clamp(14px,4vw,19px) monospace}

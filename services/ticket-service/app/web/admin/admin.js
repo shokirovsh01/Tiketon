@@ -170,6 +170,7 @@ async function load(quiet=false){
     const {rows}=await response.json()
     if(id!==revision)return
     $('.actions').hidden=false
+    window.control?.refresh(quiet!==true)
     const signature=JSON.stringify(rows)
     if(quiet===true&&signature===lastReport&&!$('#report').hidden){
       if(rows.length)$('#status').textContent=''
@@ -326,6 +327,7 @@ async function monitor(){
     })
     if(!r.ok)throw Error()
     const data=await r.json()
+    window.control?.health(data.services)
     host.replaceChildren()
     for(const check of data.services){
       const tile=document.createElement('div')
@@ -344,6 +346,7 @@ async function monitor(){
     $('#checked').append(label,' · '+new Date().toLocaleTimeString(window.ticketLocale))
   }catch{
     host.replaceChildren()
+    window.control?.health(null)
     $('#checked').textContent='Мониторинг недоступен'
   }finally{checking=false}
 }
@@ -354,7 +357,7 @@ $('#refresh').addEventListener('click',monitor)
 async function promos(body){
   const res=await fetch('/tickets/admin/promos',{method:body?'POST':'GET',headers:{Authorization:'Bearer '+sessionStorage.access_token,'Content-Type':'application/json'},body:JSON.stringify(body)})
   if(!res.ok){$('#codes').textContent='Ошибка';return}
-  if(body)return promos()
+  if(body){window.control?.history();return promos()}
   $('#codes').textContent=(await res.json()).map(x=>x.code+' · '+x.percent+'%').join('    /    ')
 }
 $('#promoform').onsubmit=e=>{

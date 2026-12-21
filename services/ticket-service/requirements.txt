@@ -9,3 +9,7 @@ PyJWT>=2.10,<3
 aiosmtplib>=3,<6
 reportlab>=4.2,<5
 pywin32-ctypes==0.2.3; sys_platform == "win32"
+
+XlsxWriter>=3.2,<4
+cryptography>=46.0.5,<50
+Pillow>=10,<14

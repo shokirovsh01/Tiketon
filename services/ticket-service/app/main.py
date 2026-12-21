@@ -1,18 +1,15 @@
 import asyncio
-import time
 import hmac
+import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Literal
 
 import httpx
-import jwt
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Security
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from .document import ticket_pdf
-from fastapi.security import HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, text
@@ -20,18 +17,31 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException as HTTPError
 
-from .clients import client, inventory, mail_mode, request, send_confirmation
-from .delivery import claim, delivery_status, finish_attempt
-from .db import Ticket, get_db, settings, Promo, Alert
-from .calendar_file import calendar_file
+from .access import Identifier, find_ticket, identity, owned, pass_code, require_admin
 from .alerts import lifespan
+from .calendar_file import calendar_file
+from .clients import client, inventory, mail_mode, request, send_confirmation
+from .db import AdminAction, Alert, Promo, Ticket, get_db, settings
+from .delivery import claim, delivery_status, finish_attempt
+from .document import ticket_pdf
+from .gifts import router as gifts
+from .passes import router as passes
+from .reports import router as reports
 
 app = FastAPI(lifespan=lifespan, title="Ticketon · Ticket Service")
+app.include_router(gifts)
+app.include_router(reports)
+app.include_router(passes)
 LAYOUTS = {
     "jazz-72": (6, 12),
     "flight-36": (6, 6),
     "rail-24": (6, 4),
     "private-8": (4, 2),
+    "cinema-48": (6, 8),
+    "bus-24": (6, 4),
+    "park-24": (4, 6),
+    "ocean-24": (4, 6),
+    "opera-60": (6, 10),
 }
 app.mount(
     "/wallet",
@@ -39,6 +49,10 @@ app.mount(
     name="wallet",
 )
 messages = {
+    "ACCOUNT_BLOCKED": "Аккаунт заблокирован. Свяжитесь с администратором.",
+    "GIFT_INVALID": "Эта ссылка недействительна, истекла или уже использована.",
+    "GIFT_SELF": "Эту ссылку нужно открыть из аккаунта получателя.",
+    "WALLET_DISABLED": "Для этого кошелька пока не настроена подпись билетов.",
     "BAD_PROMO": "Промокод недействителен.",
     "ALERT_INVALID": "Подписка недоступна для этого события.",
     "MAIL_DISABLED": "Отправка писем не настроена. Скачайте PDF.",
@@ -91,34 +105,10 @@ async def unavailable(_, exc):
     return error(503, "SERVICE_UNAVAILABLE")
 
 
-def identity(auth=Security(HTTPBearer(auto_error=False))):
-    if auth:
-        try:
-            claims = jwt.decode(
-                auth.credentials,
-                settings.jwt_secret_key,
-                algorithms=["HS256"],
-                options={"require": ["exp", "sub"]},
-            )
-            uid = int(claims["sub"])
-            if (
-                0 < uid <= 2147483647
-                and claims.get("type", "access") == "access"
-                and claims.get("token_type", "access") == "access"
-            ):
-                return uid, "Bearer " + auth.credentials
-        except (jwt.InvalidTokenError, ValueError, TypeError):
-            pass
-    raise HTTPException(401, "INVALID_TOKEN")
-
-
 @app.get("/health")
 async def health(db: AsyncSession = Depends(get_db)):
     await db.execute(text("SELECT id FROM tickets LIMIT 1"))
     return {"status": "ok"}
-
-
-Identifier = Annotated[int, Field(ge=1, le=2147483647)]
 
 
 Language = Literal["ru", "tg", "en"]
@@ -178,20 +168,6 @@ def seat_layout(event):
     return rows, width
 
 
-def owned(uid):
-    return select(Ticket).where(
-        Ticket.user_id == uid, Ticket.status.in_(["confirmed", "cancelled", "used"])
-    )
-
-
-async def find_ticket(db, uid, ticket_id):
-    query = owned(uid).where(Ticket.id == ticket_id)
-    ticket = await db.scalar(query)
-    if ticket is None:
-        raise HTTPException(404, "TICKET_NOT_FOUND")
-    return ticket
-
-
 async def replay(db, key, uid, event_id, seat):
     existing = await db.scalar(select(Ticket).where(Ticket.idempotency_key == key))
     if existing and (
@@ -242,12 +218,12 @@ async def event_info(
     db: AsyncSession = Depends(get_db),
 ):
     event = await request(
-        http, "GET", f"{settings.event_service_url}/events/{id}", auth[1]
+        http, "GET", f"{settings.event_service_url}/events/{id}", auth.token
     )
     if seat_layout(event)[0]:
         # The buyer can reopen a held seat after refreshing the page.
         own = await db.scalars(select(Ticket).where(
-            Ticket.event_id == id, Ticket.user_id == auth[0], Ticket.status == "held",
+            Ticket.event_id == id, Ticket.user_id == auth.uid, Ticket.status == "held",
             Ticket.created_at > datetime.now(timezone.utc) - HOLD_TIME,
         ))
         event["my_holds"] = {t.seat: t.idempotency_key for t in own}
@@ -277,7 +253,7 @@ async def purchase(
     db: AsyncSession = Depends(get_db),
     http: httpx.AsyncClient = Depends(client),
 ):
-    uid, token = auth
+    uid, token = auth.uid, auth.token
     eid = body.event_id
     if hold and (not body.seat or not key):
         raise HTTPException(422, "INVALID_REQUEST")
@@ -288,7 +264,7 @@ async def purchase(
         ))
     if key and (existing := await replay(db, key, uid, eid, body.seat)):
         return existing
-    user = await request(http, "GET", f"{settings.user_service_url}/users/{uid}", token)
+    user = auth.profile
     event = await request(
         http, "GET", f"{settings.event_service_url}/events/{eid}", token
     )
@@ -380,14 +356,14 @@ async def queue_confirmation(db, http, ticket, email, token, lang, tasks, automa
         if automatic:
             return
         raise HTTPException(429, "MAIL_LIMIT")
-    info, calendar = await event_summary(http, ticket, token, include_calendar=True)
+    info, calendar = await event_summary(http, ticket, token, include_calendar=True, lang=lang)
     tasks.add_task(deliver, db.bind, attempt_id, ticket, email, info, lang, calendar)
 
 
 async def deliver(bind, attempt_id, ticket, email, info, lang, calendar):
     # A background task must not reuse the request's database session or client.
     async with AsyncSession(bind) as db:
-        state = await db.scalar(select(Ticket.status).where(Ticket.id == ticket.id))
+        state = await db.scalar(select(Ticket.status).where(Ticket.id == ticket.id, Ticket.user_id == ticket.user_id))
     result = "cancelled"
     if state == "confirmed":
         result = await send_confirmation(
@@ -399,7 +375,7 @@ async def deliver(bind, attempt_id, ticket, email, info, lang, calendar):
 
 @app.get("/tickets/{id}/email")
 async def email_status(id: Identifier, auth=Depends(identity), db: AsyncSession = Depends(get_db)):
-    ticket = await find_ticket(db, auth[0], id)
+    ticket = await find_ticket(db, auth.uid, id)
     if ticket.status != "confirmed":
         raise HTTPException(409, "INVALID_PASS")
     return JSONResponse(await delivery_status(db, ticket), headers={"Cache-Control": "no-store"})
@@ -409,14 +385,14 @@ async def email_status(id: Identifier, auth=Depends(identity), db: AsyncSession 
 async def resend(id: Identifier, tasks: BackgroundTasks, lang: Language = "ru",
                  auth=Depends(identity), db: AsyncSession = Depends(get_db),
                  http: httpx.AsyncClient = Depends(client)):
-    uid, token = auth
+    uid, token = auth.uid, auth.token
     ticket = await find_ticket(db, uid, id)
     if ticket.status != "confirmed":
         raise HTTPException(409, "INVALID_PASS")
     if mail_mode() == "disabled":
         raise HTTPException(503, "MAIL_DISABLED")
     # Recipients can only come from User Service. Never forward to a form address.
-    user = await request(http, "GET", f"{settings.user_service_url}/users/{uid}", token)
+    user = auth.profile
     if user.get("id") != uid or not isinstance(user.get("email"), str):
         raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
     await queue_confirmation(db, http, ticket, user["email"], token, lang, tasks)
@@ -427,8 +403,8 @@ async def resend(id: Identifier, tasks: BackgroundTasks, lang: Language = "ru",
 async def pay(id: Identifier, tasks: BackgroundTasks, lang: Language = "ru", auth=Depends(identity),
               key: str = Header(alias="Idempotency-Key"),
               db: AsyncSession = Depends(get_db), http: httpx.AsyncClient = Depends(client)):
-    uid, token = auth
-    user = await request(http, "GET", f"{settings.user_service_url}/users/{uid}", token)
+    uid, token = auth.uid, auth.token
+    user = auth.profile
     if user.get("id") != uid or not isinstance(user.get("email"), str):
         raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
     ticket = await db.scalar(select(Ticket).where(
@@ -447,21 +423,15 @@ async def pay(id: Identifier, tasks: BackgroundTasks, lang: Language = "ru", aut
 @app.delete("/tickets/{id}/hold")
 async def release(id: Identifier, auth=Depends(identity), db: AsyncSession = Depends(get_db)):
     await db.execute(delete(Ticket).where(
-        Ticket.id == id, Ticket.user_id == auth[0], Ticket.status == "held"
+        Ticket.id == id, Ticket.user_id == auth.uid, Ticket.status == "held"
     ))
     await db.commit()
     return {"status": "released"}
 
 
-def pass_code(ticket):
-    data = f"ticketon:entry:v1:{ticket.id}:{ticket.user_id}:{ticket.event_id}:{ticket.created_at}"
-    signature = hmac.digest((settings.ticket_qr_secret or settings.jwt_secret_key).encode(), data.encode(), "sha256").hex()
-    return f"TK1.{ticket.id}.{signature}"
-
-
 @app.get("/tickets/{id}/qr")
 async def qr(id: Identifier, auth=Depends(identity), db: AsyncSession = Depends(get_db)):
-    ticket = await find_ticket(db, auth[0], id)
+    ticket = await find_ticket(db, auth.uid, id)
     if ticket.status != "confirmed":
         raise HTTPException(409, "INVALID_PASS")
     return JSONResponse({"code": pass_code(ticket)}, headers={"Cache-Control": "no-store"})
@@ -471,16 +441,10 @@ class Scan(BaseModel):
     code: str = Field(pattern=r"^TK1\.[1-9][0-9]{0,9}\.[a-f0-9]{64}$")
 
 
-async def require_admin(http, auth):
-    user = await request(http, "GET", f"{settings.user_service_url}/users/me", auth[1])
-    if user.get("id") != auth[0] or user.get("role") != "admin":
-        raise HTTPException(403, "FORBIDDEN")
-
-
 @app.post("/tickets/admin/check-in")
 async def check_in(body: Scan, auth=Depends(identity), db: AsyncSession = Depends(get_db),
                    http: httpx.AsyncClient = Depends(client)):
-    await require_admin(http, auth)
+    require_admin(auth)
     tid = int(body.code.split(".")[1])
     if tid > 2147483647:
         raise HTTPException(400, "INVALID_PASS")
@@ -491,6 +455,7 @@ async def check_in(body: Scan, auth=Depends(identity), db: AsyncSession = Depend
         raise HTTPException(409, "ALREADY_USED")
     if ticket.status != "confirmed":
         raise HTTPException(409, "INVALID_PASS")
+    db.add(AdminAction(actor=str(auth.uid), action="ticket.checkin", target=str(tid)))
     ticket.status = "used"
     await db.commit()
     return {"id": tid, "title": ticket.event_title, "seat": ticket.seat, "status": "used"}
@@ -498,14 +463,14 @@ async def check_in(body: Scan, auth=Depends(identity), db: AsyncSession = Depend
 
 @app.get("/tickets", response_model=list[Receipt])
 async def listing(auth=Depends(identity), db: AsyncSession = Depends(get_db)):
-    return (await db.scalars(owned(auth[0]).order_by(Ticket.id.desc()))).all()
+    return (await db.scalars(owned(auth.uid).order_by(Ticket.id.desc()))).all()
 
 
 @app.get("/tickets/{id}", response_model=Receipt)
 async def details(
     id: Identifier, auth=Depends(identity), db: AsyncSession = Depends(get_db)
 ):
-    return await find_ticket(db, auth[0], id)
+    return await find_ticket(db, auth.uid, id)
 
 
 @app.delete("/tickets/{id}", response_model=Receipt)
@@ -517,7 +482,7 @@ async def cancel(
 ):
     ticket = await db.scalar(
         select(Ticket)
-        .where(Ticket.user_id == auth[0], Ticket.id == id)
+        .where(Ticket.user_id == auth.uid, Ticket.id == id)
         .with_for_update()
     )
     if ticket is None:
@@ -527,7 +492,7 @@ async def cancel(
     if ticket.status not in ("confirmed", "cancelled"):
         raise HTTPException(409, "INVENTORY_PENDING")
     if ticket.status == "confirmed":
-        await change_inventory(db, http, auth[1], ticket, 1)
+        await change_inventory(db, http, auth.token, ticket, 1)
     return ticket
 
 
@@ -538,7 +503,7 @@ async def statistics(
     http: httpx.AsyncClient = Depends(client),
     db: AsyncSession = Depends(get_db),
 ):
-    await require_admin(http, auth)
+    require_admin(auth)
     query = select(
         Ticket.event_id,
         func.max(Ticket.event_title),
@@ -573,11 +538,38 @@ async def statistics(
         headers={"Cache-Control": "private, no-store"},
     )
 
-async def event_summary(http, ticket, token, include_calendar=False):
+ACTIVITIES = {
+    "park-24": {
+        "ru": ["Колесо обозрения", "Карусель", "Горки", "Башня"],
+        "en": ["Ferris wheel", "Carousel", "Coaster", "Drop tower"],
+        "tg": ["Чархи фалак", "Карусел", "Теппаҳо", "Бурҷ"],
+    },
+    "ocean-24": {
+        "ru": ["Тоннель", "Риф", "Медузы", "Акулы"],
+        "en": ["Tunnel", "Coral reef", "Jellies", "Sharks"],
+        "tg": ["Нақб", "Сангоб", "Медузаҳо", "Наҳангҳо"],
+    },
+}
+
+
+def activity(event, ticket, lang):
+    options = ACTIVITIES.get(event.get("seat_layout"))
+    if not options or not ticket.seat:
+        return ""
+    row = int(ticket.seat.split("-")[0])
+    return options[lang][row - 1] if 1 <= row <= 4 else ""
+
+
+async def event_summary(http, ticket, token, include_calendar=False, lang="ru"):
     try:
         event = await request(http, "GET", f"{settings.event_service_url}/events/{ticket.event_id}", token)
         start = datetime.fromisoformat(event["date_time"]).astimezone(timezone(timedelta(hours=5)))
-        summary = start.strftime("%d.%m.%Y   %H:%M UTC+5") + "   ·   " + str(event.get("venue_name") or "")
+        name = activity(event, ticket, lang)
+        if name:
+            event = {**event, "title": f"{event.get('title', '')} · {name}"}
+        summary = "   ·   ".join(filter(None, (
+            start.strftime("%d.%m.%Y   %H:%M UTC+5"), name, str(event.get("venue_name") or ""),
+        )))
         return (summary, calendar_file(event)) if include_calendar else summary
     except (HTTPException, TypeError, ValueError, KeyError, OverflowError):
         # A venue outage must not prevent access to a paid ticket.
@@ -587,10 +579,10 @@ async def event_summary(http, ticket, token, include_calendar=False):
 @app.get("/tickets/{id}/pdf")
 async def download_pdf(http: httpx.AsyncClient = Depends(client), *, id: Identifier, lang: Language = "ru", auth=Depends(identity),
                        db: AsyncSession = Depends(get_db)):
-    ticket = await find_ticket(db, auth[0], id)
+    ticket = await find_ticket(db, auth.uid, id)
     if ticket.status != "confirmed":
         raise HTTPException(409, "INVALID_PASS")
-    info = await event_summary(http, ticket, auth[1])
+    info = await event_summary(http, ticket, auth.token, lang=lang)
     data = await asyncio.to_thread(ticket_pdf, ticket, pass_code(ticket), lang, info)
     return Response(data, media_type="application/pdf", headers={
         "Cache-Control": "private, no-store",
@@ -601,7 +593,7 @@ async def download_pdf(http: httpx.AsyncClient = Depends(client), *, id: Identif
 @app.get("/tickets/admin/health")
 async def services(auth=Depends(identity), db: AsyncSession = Depends(get_db),
                    http: httpx.AsyncClient = Depends(client)):
-    await require_admin(http, auth)
+    require_admin(auth)
 
     async def probe(name, url=None):
         start = time.monotonic()
@@ -646,8 +638,9 @@ class Offer(BaseModel):
 @app.post("/tickets/admin/promos")
 async def offer(body: Offer, auth=Depends(identity), db: AsyncSession = Depends(get_db),
                 http: httpx.AsyncClient = Depends(client)):
-    await require_admin(http, auth)
+    require_admin(auth)
     await db.merge(Promo(code=body.code.upper(), percent=body.percent))
+    db.add(AdminAction(actor=str(auth.uid), action="promo.set", target=f"{body.code.upper()} · {body.percent}%"))
     await db.commit()
     return body
 
@@ -655,13 +648,13 @@ async def offer(body: Offer, auth=Depends(identity), db: AsyncSession = Depends(
 @app.get("/tickets/admin/promos")
 async def offers(auth=Depends(identity), db: AsyncSession = Depends(get_db),
                  http: httpx.AsyncClient = Depends(client)):
-    await require_admin(http, auth)
+    require_admin(auth)
     return (await db.scalars(select(Promo).order_by(Promo.code))).all()
 
 
 @app.get("/tickets/me/travel")
 async def travel(auth=Depends(identity), db: AsyncSession = Depends(get_db)):
-    uid = auth[0]
+    uid = auth.uid
     trips = (await db.scalars(select(Ticket).where(
         Ticket.user_id == uid, Ticket.status == "used").order_by(Ticket.id.desc()))).all()
     alerts = await db.scalars(select(Alert).where(Alert.user_id == uid))
@@ -671,13 +664,15 @@ async def travel(auth=Depends(identity), db: AsyncSession = Depends(get_db)):
 
 
 @app.get("/tickets/{id}/calendar")
-async def calendar(id: Identifier, auth=Depends(identity), db: AsyncSession = Depends(get_db),
+async def calendar(id: Identifier, lang: Language = "ru", auth=Depends(identity), db: AsyncSession = Depends(get_db),
                    http: httpx.AsyncClient = Depends(client)):
-    t = await find_ticket(db, auth[0], id)
+    t = await find_ticket(db, auth.uid, id)
     if t.status != "confirmed":
         raise HTTPException(409, "INVALID_PASS")
-    e = await request(http, "GET", f"{settings.event_service_url}/events/{t.event_id}", auth[1])
+    e = await request(http, "GET", f"{settings.event_service_url}/events/{t.event_id}", auth.token)
     try:
+        if name := activity(e, t, lang):
+            e = {**e, "title": f"{e.get('title', '')} · {name}"}
         content = calendar_file(e)
     except (ValueError, KeyError, TypeError):
         raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
@@ -695,7 +690,7 @@ class Subscription(BaseModel):
 @app.post("/tickets/me/alerts")
 async def subscribe(body: Subscription, auth=Depends(identity), db: AsyncSession = Depends(get_db),
                     http: httpx.AsyncClient = Depends(client)):
-    uid, token = auth
+    uid, token = auth.uid, auth.token
     key = (uid, body.event, body.kind)
     old = await db.get(Alert, key)
     if not body.enabled:
@@ -707,7 +702,7 @@ async def subscribe(body: Subscription, auth=Depends(identity), db: AsyncSession
         return {"enabled":True}
     if mail_mode()=="disabled":
         raise HTTPException(503, "MAIL_DISABLED")
-    user = await request(http, "GET", f"{settings.user_service_url}/users/{uid}", token)
+    user = auth.profile
     if user.get("id") != uid or not user.get("email"):
         raise HTTPException(502, "INVALID_SERVICE_RESPONSE")
     event = await request(http, "GET", f"{settings.event_service_url}/events/{body.event}", token)
@@ -736,5 +731,5 @@ async def subscribe(body: Subscription, auth=Depends(identity), db: AsyncSession
 @app.post("/tickets/me/quote")
 async def quote(body: Purchase, auth=Depends(identity), db: AsyncSession = Depends(get_db),
                 http: httpx.AsyncClient = Depends(client)):
-    event = await request(http, "GET", f"{settings.event_service_url}/events/{body.event_id}",auth[1])
-    return {"price":str(await discounted(db,auth[0],body.promo,Decimal(str(event["price"]))))}
+    event = await request(http, "GET", f"{settings.event_service_url}/events/{body.event_id}",auth.token)
+    return {"price":str(await discounted(db,auth.uid,body.promo,Decimal(str(event["price"]))))}

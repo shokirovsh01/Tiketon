@@ -8,6 +8,12 @@ Object.assign(sample,{title:'Джазовые ночи',seat_layout:'jazz-72',bl
 const initial = [{id:101,user_id:1,event_id:10,status:'confirmed',price:'45.00',seat:'4-5'}]
 const samples={
   10:sample,
+  ...Object.fromEntries(Object.entries(halls).map(([layout,venue],i)=>[14+i,{
+    ...sample,id:14+i,title:['Душанбе → Худжанд','За горизонтом','Опера · Ночь в Самарканде','Парк огней','Подводный мир'][i],
+    venue_name:['Автобус 17','Кинотеатр «Орбита»','Театр оперы','Луна-парк «Ситора»','Океанариум «Марворид»'][i],
+    price:[120,55,145,65,90][i],seat_layout:layout,blocked_seats:['1-4','2-2','3-3'],
+    available_tickets:venue.width*(venue.tours?4:6)-3
+  }])),
   13:{...sample,id:13,title:'Душанбе → Дубай',venue_name:'Частный рейс · Бизнес-джет',date_time:'2027-08-16T16:30:00+05:00',price:'12500.00',seat_layout:'private-8',blocked_seats:['2-2'],available_tickets:7},
   11:{...sample,id:11,title:'Душанбе → Дубай',venue_name:'Рейс TK 204 · Эконом',date_time:'2027-08-16T09:40:00+05:00',price:'1850.00',seat_layout:'flight-36',blocked_seats:['1-2','2-5','3-1','3-2','4-4','6-3'],available_tickets:30},
   12:{...sample,id:12,title:'Душанбе → Ташкент',venue_name:'Поезд 302 · Вагон 04',date_time:'2027-08-17T14:20:00+05:00',price:'320.00',seat_layout:'rail-24',blocked_seats:['1-3','2-1','4-4','6-2'],available_tickets:20}
@@ -35,7 +41,7 @@ async function api(path, method='GET',body,key){
   if(!r.ok){
     if(r.status===401){
       sessionStorage.removeItem('access_token')
-      $('#account').textContent='Войти ↗'
+      if(document.querySelector('.tn-user #tn-member'))location.reload()
       if(document.body.classList.contains('booking')){
         location.replace('/login/?next='+encodeURIComponent(location.pathname+location.search))
       }
@@ -52,7 +58,7 @@ function finishOrder(id){
 function poster(el,event){
   drawSculpture(el.querySelector('canvas'),event.id||0)
   const word=event.title.split(' ')[0].toUpperCase()
-  const tag={'rail-24':'ПОЕЗД','flight-36':'АВИА','private-8':'JET'}[event.seat_layout]||'LIVE'
+  const tag=halls[event.seat_layout]?.title.toUpperCase()||{'rail-24':'ПОЕЗД','flight-36':'АВИА','private-8':'JET'}[event.seat_layout]||'LIVE'
   el.querySelector('small').textContent=tag+'  /  '+event.city
   const name=tag!=='LIVE'?tag:word.length<=9?word:({concert:'КОНЦЕРТ',theatre:'ТЕАТР',exhibition:'ВЫСТАВКА'})[event.category]||'LIVE'
   el.querySelector('strong').textContent=name
@@ -91,7 +97,7 @@ async function card(ticket,version){
     event={title:'Мероприятие №'+id,city:'',venue_name:'Данные площадки недоступны',currency:''}
   }
   if(version!==revision)return
-  if(!ticket && ['jazz-72','flight-36','private-8','rail-24'].includes(event.seat_layout))return openHall(event)
+  if(!ticket && ['jazz-72','flight-36','private-8','rail-24',...Object.keys(halls)].includes(event.seat_layout))return openHall(event)
   const el=$('#ticket').content.firstElementChild.cloneNode(true)
   let cost=(ticket?.price??event.price)+' '+event.currency
   const date=event.date_time?new Date(event.date_time).toLocaleString((window.ticketLocale||'ru-RU'),{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Dushanbe'}):''
@@ -99,7 +105,7 @@ async function card(ticket,version){
   el.querySelector('label').textContent=ticket?(cancelled?'Отменён':ticket.status==='used'?'Использован':'Подтверждён')+'  /  №'+ticket.id:'Входной билет'
   el.querySelector('h2').textContent=event.title
   el.querySelector('.date').textContent=date
-  el.querySelector('.venue').textContent=[event.city,event.venue_name,seatText(ticket?.seat)].filter(Boolean).join(' · ')
+  el.querySelector('.venue').textContent=[event.city,event.venue_name,seatText(ticket?.seat,event.seat_layout)].filter(Boolean).join(' · ')
   el.querySelector('.stub b').textContent=cost
   const button=el.querySelector('button')
   button.textContent=ticket?(!demo&&ticket.status==='confirmed'?'QR-билет ↗':'Подробнее ↗'):event.available_tickets?'Оформить →':'Мест нет'
@@ -116,7 +122,7 @@ async function card(ticket,version){
     try{
       if(ticket){
         const t=demo?ticket:await api('/tickets/'+ticket.id)
-        show((t.status==='used'?'Использован · ':'')+'Билет №'+t.id,[event.title,date,event.venue_name,seatText(t.seat),cost].filter(Boolean).join(' · '),t.status==='confirmed'?'Отменить билет':null,()=>{
+        show((t.status==='used'?'Использован · ':'')+'Билет №'+t.id,[event.title,date,event.venue_name,seatText(t.seat,event.seat_layout),cost].filter(Boolean).join(' · '),t.status==='confirmed'?'Отменить билет':null,()=>{
           show('Отменить билет?','Место снова станет доступно другим покупателям.','Да, отменить',async()=>{
             if(demo)save(read().map(x=>x.id===t.id?{...x,status:'cancelled'}:x))
             else await api('/tickets/'+t.id,'DELETE')
@@ -159,6 +165,13 @@ async function card(ticket,version){
           target.append(hint,download)
           ticketEmail(target,t.id)
           travelActions(target,t)
+          if(window.TK){
+            addBenefits(target,t,event)
+            if(el.classList.contains('issued')){
+              target.classList.add('printing')
+              el.classList.remove('issued')
+            }
+          }
         }
       }else{
         const storageKey='order.'+id
@@ -185,6 +198,7 @@ async function card(ticket,version){
     }catch(e){notice.textContent=e.message}
   }
   if(ticket){
+    if(ticket.status==='confirmed'&&window.TK)TK.countdown(el.querySelector('.info'),event)
     el.dataset.ticket=String(ticket.id)
     return el
   }
@@ -217,7 +231,7 @@ async function render(){
         sessionStorage.removeItem(marker)
         const fresh=batch.find(el=>el.dataset.ticket===issued)
         fresh.classList.add('issued')
-        if(!demo)fresh.querySelector('button').click()
+        if(!demo)fresh.querySelector('.stub button').click()
         notice.textContent='Билет №'+issued+' оформлен'
         notice.classList.add('success')
       }
@@ -232,7 +246,7 @@ document.querySelectorAll('#tabs button').forEach((btn,i)=>btn.onclick=()=>{
   render()
 })
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-render()
+render().then(()=>{if(!demo&&!eventId&&window.TK)openPresent()})
 
 
 // The server always obtains the address from the authenticated buyer's profile.

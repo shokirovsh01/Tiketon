@@ -55,6 +55,11 @@ async def api():
                     "available_tickets": 10,
                 },
             )
+        if path == "/events/18":
+            return httpx.Response(200, json={
+                "id": 18, "seat_layout": "cinema-48", "price": "55.00", "available_tickets": 45,
+                "title": "=TEST()", "date_time": "2099-12-31T12:00:00Z", "currency": "TJS",
+            })
         if path == "/events/10":
             return httpx.Response(
                 200,
@@ -75,18 +80,16 @@ async def api():
         if path == "/events/5/tickets":
             raise httpx.ReadTimeout("lost confirmation")
         if path == "/users/me":
-            if (
-                jwt.decode(
-                    req.headers["Authorization"].split()[1],
-                    settings.jwt_secret_key,
-                    algorithms=["HS256"],
-                )["sub"]
-                == "1"
-            ):
-                return httpx.Response(200, json={"id": 1, "role": "attendee"})
-            return httpx.Response(200, json={"id": 2, "role": "admin"})
-        if path == "/users/1":
-            return httpx.Response(200, json={"id": 1, "email": "test@example.com"})
+            uid = int(jwt.decode(
+                req.headers["Authorization"].split()[1],
+                settings.jwt_secret_key, algorithms=["HS256"],
+            )["sub"])
+            if uid in (1, 2):
+                return httpx.Response(200, json={
+                    "id": uid, "role": "admin" if uid == 2 else "attendee",
+                    "email": f"test{uid if uid == 2 else ''}@example.com",
+                })
+            return httpx.Response(404, json={"error": {"code": "USER_NOT_FOUND"}})
         if path == "/events/2":
             raise httpx.ConnectError("offline")
         if path == "/events/3/tickets":
@@ -149,7 +152,7 @@ async def test_failure(api, eid, status):
     assert r.status_code == r.json()["error"]["status"] == status
     assert (await local.get("/tickets")).json() == []
     if eid == 2:
-        assert len(calls) == 4
+        assert [r.url.path for r in calls] == ["/users/me", "/events/2", "/events/2", "/events/2", "/users/me"]
 
 
 async def test_auth(api):
@@ -316,7 +319,7 @@ async def test_out_of_range_ids(api):
     assert (
         await local.post("/tickets", json={"event_id": 2147483648})
     ).status_code == 422
-    assert not calls
+    assert [call.url.path for call in calls] == ["/users/me", "/users/me"]
 
 
 async def test_admin_stats(api):
@@ -412,7 +415,9 @@ async def test_pdf_and_monitor(api, monkeypatch):
 
 async def test_email_lifecycle(api, monkeypatch):
     from datetime import datetime, timedelta, timezone
+
     from sqlalchemy import update
+
     from app.db import MailAttempt, sessions
 
     local, calls = api
@@ -516,21 +521,31 @@ async def test_rewards_and_promos(api):
 
 
 async def test_alerts(api,monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
     from app import alerts
     from app.db import sessions
-    from datetime import datetime,timedelta,timezone
     local,_=api
     now=datetime.now(timezone.utc)
-    event={"id":11,"price":"100","available_tickets":0,"title":"Душанбе → Дубай",
-           "date_time":(now+timedelta(hours=8)).isoformat()}
-    original=app.dependency_overrides[client]
+    event = {
+        "id": 11,
+        "price": "100",
+        "available_tickets": 0,
+        "title": "Душанбе → Дубай",
+        "date_time": (now + timedelta(hours=8)).isoformat(),
+    }
+    original = app.dependency_overrides[client]
+
     def mock(req):
-        if req.url.path=="/users/1":return httpx.Response(200,json={"id":1,"email":"test@example.com"})
-        if req.method=="PATCH":return httpx.Response(204)
-        return httpx.Response(200,json=event)
-    monkeypatch.setattr(settings,"smtp_host","mail")
-    sent=AsyncMock(return_value="test")
-    monkeypatch.setattr(alerts,"send_confirmation",sent)
+        if req.url.path == "/users/me":
+            return httpx.Response(200, json={"id": 1, "email": "test@example.com"})
+        if req.method == "PATCH":
+            return httpx.Response(204)
+        return httpx.Response(200, json=event)
+
+    monkeypatch.setattr(settings, "smtp_host", "mail")
+    sent = AsyncMock(return_value="test")
+    monkeypatch.setattr(alerts, "send_confirmation", sent)
     monkeypatch.setattr("app.main.send_confirmation",AsyncMock(return_value="test"))
     async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as h:
         async def dependency():
@@ -555,3 +570,142 @@ async def test_alerts(api,monkeypatch):
             assert not await alerts.process(db,h,now+timedelta(minutes=1))
         assert sent.await_count==2
         app.dependency_overrides[client]=original
+
+
+async def test_gift_revocation_redeem_and_checkin(api):
+    local, calls = api
+    admin = {"Authorization": token(2)}
+    purchase = await local.post("/tickets", json={"event_id": 18, "seat": "3-8"})
+    url = "/tickets/" + str(purchase.json()["id"])
+    code = (await local.get(url + "/qr")).json()
+    assert (await local.post(url + "/gift", headers=admin)).status_code == 409
+    issued = (await local.post(url + "/gift")).json()
+    assert "token" not in (await local.get(url + "/gift")).json()
+    redeem = "/tickets/me/redeem"
+    assert (await local.post(redeem, json=issued)).status_code == 409
+    assert (await local.delete(url + "/gift")).status_code == 200
+    assert (await local.post(redeem, json=issued, headers=admin)).status_code == 409
+    issued = (await local.post(url + "/gift")).json()
+    assert (await local.post(redeem, json=issued, headers=admin)).status_code == 200
+    assert (await local.post(redeem, json=issued, headers=admin)).status_code == 409
+    assert (await local.post(url + "/gift", headers=admin)).status_code == 409
+    assert (await local.delete(url)).status_code == 404
+    assert (await local.get(url + "/qr")).status_code == 404
+    assert (await local.get(url + "/pdf")).status_code == 404
+    assert (await local.post("/tickets/admin/check-in", json=code, headers=admin)).status_code == 400
+    updated = (await local.get(url + "/qr", headers=admin)).json()
+    assert code != updated
+    assert (await local.post("/tickets/admin/check-in", json=updated, headers=admin)).status_code == 200
+    assert len([r for r in calls if r.method == "PATCH"]) == 1
+
+
+async def test_reports_and_permission_checks(api):
+    from io import BytesIO
+    from zipfile import ZipFile
+    local, _ = api
+    admin = {"Authorization": token(2)}
+    for suffix in ("history", "pulse", "report.xlsx", "occupancy/18"):
+        assert (await local.get("/tickets/admin/" + suffix)).status_code == 403
+    assert (await local.post("/tickets", json={"event_id": 18, "seat": "3-9"})).status_code == 422
+    ticket = (await local.post("/tickets", json={"event_id": 18, "seat": "3-8"})).json()
+    assert (await local.get("/tickets/admin/occupancy/18", headers=admin)).json()["seats"] == {"3-8": "confirmed"}
+    pulse = (await local.get("/tickets/admin/pulse", headers=admin)).json()["bins"]
+    assert len(pulse) == 24 and sum(x["count"] for x in pulse) == 1
+    file = (await local.get("/tickets/admin/report.xlsx?days=7", headers=admin)).content
+    with ZipFile(BytesIO(file)) as book:
+        assert b"=TEST()" in book.read("xl/sharedStrings.xml")
+        assert b"<f>" not in book.read("xl/worksheets/sheet1.xml")
+    history = (await local.get("/tickets/admin/history", headers=admin)).json()
+    assert history[0]["action"] == "report.xlsx"
+    for provider in ("apple", "google"):
+        path = f"/tickets/{ticket['id']}/wallet/{provider}"
+        assert (await local.get(path, headers=admin)).status_code == 404
+        assert (await local.get(path)).status_code == 503
+
+
+async def test_wallet_signatures_with_temporary_issuers(api, monkeypatch, tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.hazmat.primitives.serialization import pkcs7
+    from cryptography.x509.oid import NameOID
+
+    local, _ = api
+    expires = datetime.now(timezone.utc)
+    pem = serialization.Encoding.PEM
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    def cert(name):
+        cn = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+        return (x509.CertificateBuilder().subject_name(cn).issuer_name(cn)
+                .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                .not_valid_before(expires - timedelta(days=1)).not_valid_after(expires + timedelta(days=1))
+                .sign(key, hashes.SHA256()))
+
+    private = key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    def configure(name, data):
+        path = tmp_path / name
+        path.write_bytes(data)
+        monkeypatch.setattr(settings, name, str(path))
+    configure("apple_pass_key", private)
+    configure("apple_pass_cert", cert("Ticket test").public_bytes(pem))
+    configure("apple_wwdr_cert", cert("Intermediate test").public_bytes(pem))
+    configure("google_wallet_service_account", json.dumps({
+        "private_key": private.decode(), "client_email": "test@example.com",
+    }).encode())
+    monkeypatch.setattr(settings, "apple_team_id", "TEST")
+    monkeypatch.setattr(settings, "apple_pass_type_id", "pass.example.ticket")
+    monkeypatch.setattr(settings, "google_wallet_class_id", "1234.test")
+    monkeypatch.setattr(settings, "google_wallet_origin", "https://example.com")
+    assert (await local.get("/tickets/me/wallets")).json() == {"google": True, "apple": True}
+    ticket = (await local.post("/tickets", json={"event_id": 18, "seat": "3-8"})).json()
+    path = f"/tickets/{ticket['id']}"
+    code = (await local.get(path + "/qr")).json()["code"]
+    pkpass = await local.get(path + "/wallet/apple")
+    assert pkpass.headers["content-type"] == "application/vnd.apple.pkpass"
+    with ZipFile(BytesIO(pkpass.content)) as archive:
+        assert len(pkcs7.load_der_pkcs7_certificates(archive.read("signature"))) == 2
+        assert json.loads(archive.read("pass.json"))["barcodes"][0]["message"] == code
+        assert set(json.loads(archive.read("manifest.json"))) == {
+            "pass.json", "icon.png", "icon@2x.png", "icon@3x.png",
+        }
+    url = (await local.get(path + "/wallet/google")).json()["url"]
+    assert url.startswith("https://pay.google.com/gp/v/save/")
+    claims = jwt.decode(url.split("/")[-1], key.public_key(), algorithms=["RS256"], audience="google")
+    obj = claims["payload"]["genericObjects"][0]
+    assert obj["barcode"]["value"] == code and obj["classId"] == "1234.test"
+    assert (await local.delete(path)).status_code == 200
+    for kind in ("apple", "google"):
+        assert (await local.get(path + "/wallet/" + kind)).status_code == 409
+
+
+async def test_incident_recovery(api):
+    from datetime import datetime, timedelta, timezone
+
+    from app.db import sessions
+    from app.monitoring import record
+    local, _ = api
+    now = datetime.now(timezone.utc)
+    for ok in [True, False, False, True]:
+        async with sessions.begin() as db:
+            await record(db, "user", ok, now)
+        now += timedelta(seconds=30)
+    path = "/tickets/admin/incidents"
+    assert (await local.get(path)).status_code == 403
+    log = (await local.get(path, headers={"Authorization": token(2)})).json()
+    assert len(log) == 1 and log[0]["ended"] and log[0]["service"] == "user"
+
+
+async def test_activity_names_in_documents():
+    from types import SimpleNamespace
+
+    from app.main import activity
+
+    ticket = SimpleNamespace(seat="3-1")
+    assert activity({"seat_layout": "ocean-24"}, ticket, "ru") == "Медузы"
+    assert activity({"seat_layout": "ocean-24"}, ticket, "en") == "Jellies"
+    assert activity({"seat_layout": "park-24"}, ticket, "tg") == "Теппаҳо"
+    assert activity({"seat_layout": "cinema-48"}, ticket, "en") == ""

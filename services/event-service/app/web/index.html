@@ -2,14 +2,19 @@
 <html lang="ru">
 <meta charset="utf-8">
 <script src="/wallet/language.js"></script>
+<script src="/wallet/companion.js"></script>
+<link rel="stylesheet" href="/wallet/theme.css">
+<link rel="stylesheet" href="/wallet/navigation.css">
+<script src="/wallet/navigation.js" defer></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Афиша — Ticketon</title><link rel="icon" type="image/svg+xml" href="/event-assets/ticketon.svg">
 
 <link rel="stylesheet" href="/event-assets/events.css">
+<link rel="stylesheet" href="/event-assets/discover.css">
 <header><nav>
   <a class="brand" href="/events/"><i></i>ticketon</a>
   <a class="active" href="/events/">Афиша</a>
-  <a href="/wallet/">Мои билеты</a><span class="help-nav"><a href="/event-assets/about.html#about">О нас</a><a href="/event-assets/about.html#guide">Как пользоваться</a></span>
+  <a href="/wallet/">Мои билеты</a>
   <a id="account" href="/login/?next=%2Fevents%2F">Войти</a>
 </nav></header>
 <main>
@@ -24,6 +29,21 @@
         </div>
       </div>
     </div>
+    <section id="discover" hidden>
+      <div class="toolstrip">
+        <form id="ask">
+          <label for="question"><span aria-hidden="true">✦</span> Ticketon AI</label>
+          <input id="question" maxlength="260" required autocomplete="off">
+          <button type="submit" id="find">↗</button>
+        </form>
+        <button id="map-open" aria-expanded="false"></button>
+        <button id="favorites-open" aria-expanded="false"></button>
+      </div>
+      <div id="discovery" hidden><div class="discovery-title"><h2></h2><button id="close-panel">×</button></div>
+        <div id="suggestions"></div>
+        <div id="recommend" role="status"></div>
+      </div>
+    </section>
     <div id="categories" class="chips" role="group" aria-label="Категория"></div>
     <div class="filters">
       <label class="picker location">Город<span><select id="city"><option value="">Все города</option></select></span></label>
@@ -55,5 +75,7 @@
     </div>
   </article>
 </template>
+<script src="/event-assets/intent.js"></script>
+<script src="/event-assets/discover.js"></script>
 <script src="/event-assets/events.js"></script>
 </html>

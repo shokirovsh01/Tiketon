@@ -2,7 +2,20 @@
 const lang=['en','tg'].includes(localStorage.getItem('ticketon.lang'))?localStorage.getItem('ticketon.lang'):'ru'
 document.documentElement.lang=lang
 window.ticketLocale={ru:'ru-RU',en:'en-US',tg:'tg-TJ'}[lang]
-const lines=`Лист ожидания|Waitlist|Рӯйхати интизорӣ
+const lines=`Автобус|Bus|Автобус
+Океанариум|Aquarium|Уқёнусхона
+Кино|Cinema|Синамо
+Парк|Park|Боғ
+Опера|Opera|Опера
+КИНО|CINEMA|СИНАМО
+ОКЕАН|OCEAN|УҚЁНУС
+ПАРК|PARK|БОҒ
+ОПЕРА|OPERA|ОПЕРА
+АВТОБУС|BUS|АВТОБУС
+Аккаунт заблокирован. Свяжитесь с администратором.|Account blocked. Contact an administrator.|Ҳисоб баста шудааст. Ба маъмур муроҷиат кунед.
+Эта ссылка недействительна, истекла или уже использована.|This link has expired or has already been used.|Ин пайванд беэътибор ё истифодашуда аст.
+Эту ссылку нужно открыть из аккаунта получателя.|Open this link in the recipient’s account.|Пайвандро аз ҳисоби гиранда кушоед.
+Лист ожидания|Waitlist|Рӯйхати интизорӣ
 Промокоды|Promo codes|Рамзҳои тахфиф
 Промокод|Promo code|Рамзи тахфиф
 Сохранить|Save|Сабт
@@ -62,14 +75,14 @@ TICKETON / ЛИЧНЫЙ КАБИНЕТ|TICKETON / PROFILE|TICKETON / ҲИСОБ�
 Войди в аккаунт|Sign in|Ворид шавед
 Нажми «Купить билет» или «Выбрать место». Если ещё не вошёл, откроется форма входа. Оттуда можно зарегистрироваться. Продолжай в этой же вкладке, чтобы вернуться к оформлению.|Click Buy ticket or Choose seat. Sign in or register in the same tab to continue checkout.|«Харидани чипта» ё «Интихоби ҷой»-ро пахш кунед. Дар ҳамин саҳифа ворид шавед ё сабти ном кунед.
 Посмотри, где будешь сидеть|Preview your seat|Ҷойро бубинед
-Если у события есть схема мест, выбери свободное кресло и нажми «Вид с места». Потяни изображение мышью или пальцем, чтобы осмотреться. В самолёте кнопка «Снаружи» показывает весь самолёт.|Choose a free seat and select Seat view. Drag to look around. Exterior shows the entire plane.|Ҷойи озодро интихоб карда, «Намо аз ҷой»-ро пахш кунед. Барои дидан тасвирро кашед. «Аз берун» ҳавопайморо пурра нишон медиҳад.
+Если у события есть схема мест, выбери свободное кресло и нажми «Вид с места». Потяни изображение мышью или пальцем, чтобы осмотреться. В поездке нажми «Снаружи» для обзора транспорта или «Пролёт» для анимации. Чтобы выбрать кресло, вернись в салон или вагон.|Choose a free seat and select Seat view. Drag to look around. For trips, select Exterior for a full view or Flyover for an animation. Return to the cabin or carriage to pick a seat.|Ҷойи озодро интихоб карда, «Намо аз ҷой»-ро пахш кунед. Барои дидан тасвирро кашед. Барои дидани нақлиёт «Аз берун» ё «Парвоз»-ро пахш кунед. Барои интихоби ҷой ба салон ё вагон баргардед.
 Если 3D не работает, нажми «Схема» и выбери место по номеру. Для билета без места этот шаг можно пропустить.|If 3D is unavailable, use Seat map. Skip this for general admission.|Агар 3D кор накунад, аз «Нақша» истифода баред. Барои чиптаи бе ҷой ин қадам лозим нест.
 Подтверди покупку|Confirm purchase|Харидро тасдиқ кунед
-Проверь дату, стоимость и номер кресла. Нажми «Купить билет» или «Оформить», затем подтверди сумму. Билет появится в разделе|Check the date, price and seat. Confirm the amount and open|Сана, нарх ва ҷойро санҷед. Маблағро тасдиқ кунед ва кушоед
+Проверь дату и цену. Для мест на схеме нажми «Забронировать», затем «Оплатить» до истечения таймера. Оплата учебная. Билет появится в разделе|Check the date and fare. Reserve your seats and select Pay before the timer expires. Payment is simulated. Open|Сана ва нархро санҷед. Ҷойро банд кунед ва то охири муҳлат пардохти омӯзиширо тасдиқ кунед. Кушоед
 «Мои билеты»|My tickets|«Чиптаҳои ман»
 во вкладке «Активные».|under Active.|дар бахши «Фаъол».
 Отмени билет, если планы изменились|Cancel if plans change|Агар нақшаҳо дигар шаванд, чиптаро бекор кунед
-В «Моих билетах» открой «Подробнее» → «Отменить билет» → «Да, отменить». Билет переместится в «Отменённые», а место снова станет доступным.|Open a QR ticket under My tickets and confirm cancellation. The seat becomes available again.|Дар «Чиптаҳои ман» чиптаро кушоед ва бекоркуниро тасдиқ кунед. Ҷой озод мешавад.
+В «Моих билетах» открой «QR-билет» → «Отменить билет» → «Да, отменить». Билет переместится в «Отменённые», а место снова станет доступным.|Open a QR ticket under My tickets and confirm cancellation. The seat becomes available again.|Дар «Чиптаҳои ман» чиптаро кушоед ва бекоркуниро тасдиқ кунед. Ҷой озод мешавад.
 Период отсчитывается от даты покупки. Выручка — стоимость проданных билетов без отмен. Оплата в проекте учебная. Для старых билетов без указанной валюты сумма не учитывается.|Filtered by purchase date. Revenue excludes cancellations and tickets without a currency. Payments are simulated.|Давра аз санаи харид ҳисоб мешавад. Чиптаҳои бекоршуда ва бе асъор ба даромад дохил намешаванд. Пардохт омӯзишӣ аст.
 Наведите камеру на код. При распознавании проход будет зарегистрирован.|Point the camera at the code to register entry.|Камераро ба рамз равона кунед, то вуруд сабт шавад.
 QR-билет не распознан. Попробуйте ещё раз.|QR not recognised. Try again.|Рамз шинохта нашуд. Такрор кунед.
@@ -170,6 +183,10 @@ QR-билет ↗|QR ticket ↗|QR-чипта ↗
 Оформление билета|Checkout|Хариди чипта
 Закрыть|Close|Пӯшидан
 Бизнес-джет|Private jet|Ҳавопаймои хусусӣ
+Как показать или подарить билет|Show or gift your ticket|Нишон додан ё туҳфа кардани чипта
+Открой «Мои билеты» и нажми «QR-билет». Покажи код на входе или скачай PDF. Для передачи выбери «Подарить билет» и отправь ссылку лично получателю. После принятия подарка старый код перестанет работать.|Open My tickets and choose your QR ticket. Show the code at the entrance or download the PDF. Choose Gift this ticket to share a private link. Once the recipient accepts it, your original code stops working.|«Чиптаҳои ман»-ро кушоед ва чиптаи QR-ро интихоб кунед. Рамзро дар даромадгоҳ нишон диҳед ё PDF-ро гиред. Барои туҳфа пайвандро танҳо ба гиранда фиристед. Пас аз қабул рамзи пешина беэътибор мешавад.
+Где найти глобус|Find the globe|Кураи замин дар куҷост
+После входа нажми «Глобус» в верхней панели. На телефоне сначала открой меню ☰. Под картой собраны ближайшие рейсы.|After signing in, select Globe in the header. On your phone, open the ☰ menu first. Upcoming departures appear next to the map.|Баъди ворид шудан «Кураи замин»-ро интихоб кунед. Дар телефон аввал менюи ☰-ро кушоед. Сафарҳои наздик дар паҳлуи харита ҳастанд.
 Снаружи|Exterior|Аз берун
 3D-салон|3D cabin|Салони 3D
 3D-вагон|3D carriage|Вагони 3D
@@ -301,7 +318,7 @@ function enhanceSelect(source,isLanguage){
  menu.className='tk-options'
  menu.hidden=true
  menu.setAttribute('role','listbox')
- const label=isLanguage?{ru:'Язык',en:'Language',tg:'Забон'}[lang]:{ru:'Город',en:'City',tg:'Шаҳр'}[lang]
+ const label=isLanguage?{ru:'Язык',en:'Language',tg:'Забон'}[lang]:source.dataset.label||{ru:'Город',en:'City',tg:'Шаҳр'}[lang]
  menu.setAttribute('aria-label',label)
  trigger.setAttribute('aria-haspopup','listbox')
  trigger.setAttribute('aria-controls',menu.id)
@@ -311,6 +328,8 @@ function enhanceSelect(source,isLanguage){
  const arrow='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>'
  function sync(){
    const option=source.selectedOptions[0]||source.options[0]
+   if(!option){trigger.hidden=true;return}
+   trigger.hidden=false
    trigger.setAttribute('aria-label',label+' · '+(isLanguage?names[option.value]:option.text))
    if(isLanguage){
      trigger.innerHTML=globe+option.text+arrow
@@ -320,7 +339,10 @@ function enhanceSelect(source,isLanguage){
  source.after(trigger)
  document.body.append(menu)
  sync()
- new MutationObserver(sync).observe(source,{childList:true,characterData:true,subtree:true})
+ const observer=new MutationObserver(sync)
+ observer.observe(source,{childList:true,characterData:true,subtree:true})
+ const lifetime=new AbortController()
+ const {signal}=lifetime
  source.addEventListener('change',sync)
  source.addEventListener('sync',sync)
  function close(focus=false){
@@ -331,7 +353,7 @@ function enhanceSelect(source,isLanguage){
  function position(){
    if(menu.hidden)return
    const r=trigger.getBoundingClientRect()
-   const width=Math.min(innerWidth-24,Math.max(206,isLanguage?0:r.width))
+   const width=Math.min(innerWidth-24,Math.max(source.id==='scene-pick'?370:206,isLanguage?0:r.width))
    menu.style.width=width+'px'
    menu.style.left=Math.max(12,Math.min(innerWidth-width-12,isLanguage?r.right-width:r.left))+'px'
    const below=innerHeight-r.bottom-18
@@ -342,6 +364,7 @@ function enhanceSelect(source,isLanguage){
  function open(){
    menu.replaceChildren()
    for(const o of source.options){
+     if(source.id==='scene-pick'&&!o.value)continue
      const item=document.createElement('button')
      item.type='button'
      item.tabIndex=-1
@@ -364,7 +387,7 @@ function enhanceSelect(source,isLanguage){
    trigger.setAttribute('aria-expanded','true')
    menu.hidden=false
    position()
-   const current=menu.children[Math.max(0,source.selectedIndex)]
+   const current=menu.children[Math.max(0,source.selectedIndex-(source.id==='scene-pick'?1:0))]
    current.focus({preventScroll:true})
    menu.scrollTop=Math.max(0,current.offsetTop-menu.clientHeight/2)
  }
@@ -381,10 +404,12 @@ function enhanceSelect(source,isLanguage){
  }
  for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{
    if(!menu.hidden&&!trigger.contains(e.target)&&!menu.contains(e.target))close()
- })
- window.addEventListener('resize',position)
- window.addEventListener('scroll',position,{passive:true})
+ },{signal})
+ window.addEventListener('resize',position,{signal})
+ window.addEventListener('scroll',position,{passive:true,signal})
+ return ()=>{lifetime.abort();observer.disconnect();menu.remove()}
 }
+window.ticketSelect=source=>enhanceSelect(source,false)
 document.addEventListener('DOMContentLoaded',()=>{
  const nav=document.querySelector('nav')
  if(!nav)return

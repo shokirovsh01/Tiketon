@@ -2,10 +2,16 @@
 <html lang="ru">
 <meta charset="utf-8">
 <script src="/wallet/language.js"></script>
+<script src="/wallet/companion.js"></script>
+<link rel="stylesheet" href="/wallet/theme.css">
+<link rel="stylesheet" href="/wallet/navigation.css">
+<script src="/wallet/navigation.js" defer></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Статистика — Ticketon</title><link rel="icon" type="image/svg+xml" href="../ticketon.svg">
 <link rel="stylesheet" href="admin.css">
-<header><nav><a class="logo" href="/events/"><i></i>ticketon</a><a href="/events/">Афиша</a><a href="/wallet/">Мои билеты</a><span class="help-nav"><a href="/event-assets/about.html#about">О нас</a><a href="/event-assets/about.html#guide">Как пользоваться</a></span><a href="/profile/">Профиль</a></nav></header>
+<link rel="stylesheet" href="control.css">
+<link rel="stylesheet" href="routes.css">
+<header><nav><a class="logo" href="/events/"><i></i>ticketon</a><a href="/events/">Афиша</a><a href="/wallet/">Мои билеты</a><a href="/profile/">Профиль</a></nav></header>
 <main>
 <div class="top"><div><small>ПАНЕЛЬ АДМИНИСТРАТОРА</small><h1>Статистика</h1></div>
 <div class="actions" hidden>
@@ -25,13 +31,20 @@
 <p id="status" role="status">Проверяем доступ…</p>
 <a id="login" hidden href="/login/?next=%2Fwallet%2Fadmin%2F">Войти в другой аккаунт →</a>
 <section hidden id="report">
+<div class="admin-links" id="jump"></div>
+<article id="routes"></article>
+<div class="pulse-grid">
+<article id="pulse"></article>
+<article id="heat"></article>
+</div>
 <article id="promos"><h2>Промокоды</h2><form id="promoform"><input required pattern="[a-zA-Z0-9_\-]{3,24}" placeholder="SUMMER" aria-label="Промокод"><input type="number" min="0" max="90" required placeholder="%" aria-label="Скидка"><button>Сохранить</button></form><p>0% отключает код. Скидки не суммируются.</p><div id="codes"></div></article>
 <article id="monitor">
 <h2>Микросервисы</h2>
 <div id="checks"></div>
 <small id="checked">Проверяем доступ…</small>
+<div id="alerts-center"></div>
 </article>
-<article class="gate">
+<article class="gate" id="admission">
 <div class="gate-bar"><div><small>КОНТРОЛЬ ВХОДА</small><h2>Прошли <span id="admitted">0</span> из <span id="total">0</span></h2></div>
 <button id="camera">Сканировать QR</button>
 <button id="upload">Выбрать фото</button>
@@ -47,7 +60,11 @@
 </div>
 <article><h2>Все события с заказами</h2><div class="scroll"><table><thead><tr><th>Событие</th><th>Проданные</th><th>Отменено</th><th>Выручка</th></tr></thead><tbody></tbody></table></div></article>
 <p>Период отсчитывается от даты покупки. Выручка — стоимость проданных билетов без отмен. Оплата в проекте учебная. Для старых билетов без указанной валюты сумма не учитывается.</p>
+<article id="accounts"></article>
+<article id="journal"></article>
 </section>
 </main>
-<script src="../vendor/three.min.js"></script><script src="../vendor/jsQR.js"></script><script src="admin.js"></script>
+<dialog id="route-editor" aria-labelledby="route-heading"></dialog>
+<dialog id="moderation"><form method="dialog"><h2></h2><p></p><div class="actions"><button value="no"></button><button value="yes"></button></div></form></dialog>
+<script src="../vendor/three.min.js"></script><script src="../vendor/jsQR.js"></script><script src="routes.js"></script><script src="control.js"></script><script src="admin.js"></script>
 </html>

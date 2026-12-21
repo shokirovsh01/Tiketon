@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.session import engine, sessions
+from app.experiences import add_experiences
 from app.models import Event, Venue
 from app.schemas import SEAT_LAYOUTS, as_utc
 from app.services.cache import cache
@@ -87,7 +88,8 @@ async def seed(db: AsyncSession) -> bool:
         tickets = rows * width - len(blocked)
         add(*event, tickets, price, seat_layout=layout, blocked_seats=blocked)
     db.add_all(venues.values())
-    await db.commit()
+    await db.flush()
+    await add_experiences(db)
     return True
 
 
