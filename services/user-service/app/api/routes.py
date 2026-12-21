@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+from hashlib import sha256
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Security, status
@@ -16,7 +18,7 @@ from app.core.security import (
     verify_password,
 )
 from app.db.session import get_db
-from app.models import User
+from app.models import RevokedRefreshToken, User
 from app.schemas.user import (
     Login,
     ProfileUpdate,
@@ -85,20 +87,50 @@ async def login(body: Login, db: Database):
     )
 
 
-@router.post("/refresh", response_model=TokenPair)
-async def refresh(body: Refresh, db: Database):
+async def consume_refresh_token(token: str, db: AsyncSession) -> User:
+    """Validate, blacklist, and consume a refresh JWT exactly once."""
     try:
-        claims = decode_token(body.refresh_token, "refresh")
+        claims = decode_token(token, "refresh")
         user_id = int(claims["sub"])
     except (InvalidTokenError, ValueError, TypeError, OverflowError):
         raise HTTPException(status_code=401, detail="INVALID_TOKEN") from None
+
     user = await db.get(User, user_id)
     if user is None or user.email != claims["email"] or user.role != claims["role"]:
         raise HTTPException(status_code=401, detail="INVALID_TOKEN")
+
+    # Store only a digest of the jti, not the bearer token itself.
+    digest = sha256(claims["jti"].encode("ascii")).hexdigest()
+    db.add(
+        RevokedRefreshToken(
+            jti_hash=digest,
+            user_id=user_id,
+            expires_at=datetime.fromtimestamp(claims["exp"], tz=UTC),
+        )
+    )
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        # Unique PK also prevents two concurrent refresh requests from succeeding.
+        raise HTTPException(status_code=401, detail="INVALID_TOKEN") from None
+    return user
+
+
+@router.post("/refresh", response_model=TokenPair)
+async def refresh(body: Refresh, db: Database):
+    user = await consume_refresh_token(body.refresh_token, db)
     return TokenPair(
         access_token=make_token(user, "access"),
         refresh_token=make_token(user, "refresh"),
     )
+
+
+@router.post("/logout")
+async def logout(body: Refresh, db: Database):
+    """Revoke a refresh token early (access tokens expire normally)."""
+    await consume_refresh_token(body.refresh_token, db)
+    return {"status": "ok"}
 
 
 @router.get("/users/me", response_model=PublicUser)

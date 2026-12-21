@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import bcrypt
 import jwt
@@ -248,7 +249,7 @@ async def test_jwt_invalid_claims_and_signature(client):
 
         def encode(changes=None, key=secret, kind=kind):
             return jwt.encode(
-                {**claims, "type": kind, **(changes or {})}, key, algorithm="HS256"
+                {**claims, "type": kind, **({"jti": str(uuid4())} if kind == "refresh" else {}), **(changes or {})}, key, algorithm="HS256"
             )
 
         async def call(token, kind=kind):
@@ -258,7 +259,7 @@ async def test_jwt_invalid_claims_and_signature(client):
                 )
             return await client.post("/refresh", json={"refresh_token": token})
 
-        assert (await call(encode())).status_code == 200
+        assert (await call(encode({"jti": str(uuid4())} if kind == "refresh" else {}))).status_code == 200
         invalid = [encode(changes) for changes in variants]
         invalid.extend(
             [
@@ -418,3 +419,90 @@ async def test_concurrent_duplicate_registration_postgres(client):
     )
     assert sorted(r.status_code for r in results) == [201, 409, 409]
     assert (await client.post("/login", json=body)).status_code == 200
+
+
+
+@pytest.mark.anyio
+async def test_refresh_rotation_and_blacklist(client, session_factory):
+    from hashlib import sha256
+    from sqlalchemy import select
+    from app.models import RevokedRefreshToken
+
+    user = (await client.post(
+        "/register", json={"email": "rotate@example.com", "password": "password123"}
+    )).json()
+    pair = (await client.post(
+        "/login", json={"email": user["email"], "password": "password123"}
+    )).json()
+    secret = get_settings().jwt_secret_key
+    original = jwt.decode(pair["refresh_token"], secret, algorithms=["HS256"])
+    assert original["jti"]
+    assert (await client.get(
+        "/users/me", headers={"Authorization": "Bearer " + pair["refresh_token"]}
+    )).status_code == 401
+
+    rotated = await client.post("/refresh", json={"refresh_token": pair["refresh_token"]})
+    assert rotated.status_code == 200, rotated.text
+    next_pair = rotated.json()
+    fresh = jwt.decode(next_pair["refresh_token"], secret, algorithms=["HS256"])
+    assert fresh["jti"] != original["jti"]
+    assert next_pair["refresh_token"] != pair["refresh_token"]
+
+    replay = await client.post("/refresh", json={"refresh_token": pair["refresh_token"]})
+    assert replay.status_code == 401
+    assert replay.json()["error"]["code"] == "INVALID_TOKEN"
+    async with session_factory() as db:
+        rows = (await db.scalars(select(RevokedRefreshToken))).all()
+        assert len(rows) == 1
+        assert rows[0].jti_hash == sha256(original["jti"].encode("ascii")).hexdigest()
+        assert rows[0].jti_hash != pair["refresh_token"]
+
+    logged_out = await client.post(
+        "/logout", json={"refresh_token": next_pair["refresh_token"]}
+    )
+    assert logged_out.status_code == 200
+    assert (await client.post(
+        "/refresh", json={"refresh_token": next_pair["refresh_token"]}
+    )).status_code == 401
+    assert (await client.post(
+        "/logout", json={"refresh_token": next_pair["refresh_token"]}
+    )).status_code == 401
+    # Logout only revokes refresh; already-issued access is still short-lived.
+    assert (await client.get(
+        "/users/me", headers={"Authorization": "Bearer " + next_pair["access_token"]}
+    )).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_refresh_missing_jti_and_wrong_token_types(client):
+    user = (await client.post(
+        "/register", json={"email": "legacy@example.com", "password": "password123"}
+    )).json()
+    secret = get_settings().jwt_secret_key
+    claims = {
+        "sub": str(user["id"]), "email": user["email"], "role": user["role"],
+        "exp": datetime.now(UTC) + timedelta(minutes=10), "type": "refresh",
+    }
+    legacy = jwt.encode(claims, secret, algorithm="HS256")
+    invalid_jti = jwt.encode({**claims, "jti": "not-a-uuid"}, secret, algorithm="HS256")
+    for token in (legacy, invalid_jti):
+        assert (await client.post(
+            "/refresh", json={"refresh_token": token}
+        )).status_code == 401
+
+
+@pytest.mark.anyio
+async def test_two_refresh_requests_cannot_both_succeed(client):
+    import asyncio
+
+    await client.post(
+        "/register", json={"email": "concurrent-refresh@example.com", "password": "password123"}
+    )
+    pair = (await client.post(
+        "/login", json={"email": "concurrent-refresh@example.com", "password": "password123"}
+    )).json()
+    replies = await asyncio.gather(*[
+        client.post("/refresh", json={"refresh_token": pair["refresh_token"]})
+        for _ in range(2)
+    ])
+    assert sorted(reply.status_code for reply in replies) == [200, 401]

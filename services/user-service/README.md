@@ -50,7 +50,8 @@ Docker: `docker build -t ticketon-user .`; provide `DATABASE_URL` and `JWT_SECRE
 | --- | --- | --- |
 | POST | /register | Register (email, password, optional name and phone) |
 | POST | /login | Return access and refresh JWT |
-| POST | /refresh | Renew JWT with JSON refresh_token |
+| POST | /refresh | Rotate single-use refresh token; reject replay with 401 |
+| POST | /logout | Revoke the supplied refresh token; JSON refresh_token |
 | GET | /users/me | Authenticated profile |
 | GET | /users/{id} | User lookup for Ticket Service, public contract 4.1 |
 | PUT | /users/{id} | Edit own profile (admin may edit another) |
@@ -59,7 +60,8 @@ Docker: `docker build -t ticketon-user .`; provide `DATABASE_URL` and `JWT_SECRE
 All user lookup responses contain only id, email, first_name, last_name, phone and role.
 User-facing error structure: `{"error":{"code":"...","message":"...","status":409}}`.
 Registration defaults to attendee and never accepts an admin role. Password hashes are bcrypt;
-JWT access claims have string sub, email, role, exp and type=access; refresh has type=refresh.
+JWT access claims have string sub, email, role, exp and type=access; refresh has type=refresh and unique UUID jti.
+The revoked_refresh_tokens PostgreSQL table stores SHA-256 digests of consumed/invalidated refresh jtis, not raw tokens. Each refresh token is single-use; replay after rotation or logout returns 401 even with concurrent requests. Existing refresh JWTs without jti are invalid after this migration; sign in again. To purge expired blacklist entries (safe only after expiry), execute DELETE FROM revoked_refresh_tokens WHERE expires_at < now() periodically. The access JWT remains valid until its normal expiry after logout. The public frontend deliberately does not persist refresh tokens, so API clients using refresh are responsible for discarding them and using the newly returned token.
 For API documentation visit `http://localhost:8001/docs`.
 
 ## Frontend

@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import bcrypt
 import jwt
@@ -35,6 +36,7 @@ def make_token(user, token_type: str) -> str:
         "role": user.role,
         "exp": datetime.now(UTC) + duration,
         "type": token_type,
+        **({"jti": str(uuid4())} if token_type == "refresh" else {}),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm="HS256")
 
@@ -47,6 +49,15 @@ def decode_token(token: str, expected_type: str) -> dict:
         algorithms=["HS256"],
         options={"require": ["exp", "sub", "email", "role", "type"]},
     )
+    if expected_type == "refresh":
+        from uuid import UUID
+
+        try:
+            jti = claims["jti"]
+            if not isinstance(jti, str) or str(UUID(jti)) != jti:
+                raise ValueError("Invalid refresh jti")
+        except (KeyError, ValueError, TypeError) as exc:
+            raise InvalidTokenError("Missing or invalid refresh jti") from exc
     subject = claims["sub"]
     if (
         claims["type"] != expected_type

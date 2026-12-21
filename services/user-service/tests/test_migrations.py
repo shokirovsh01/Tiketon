@@ -27,6 +27,7 @@ def test_migration_upgrade_downgrade(tmp_path):
                 )
             }
             assert ("users" in tables) == (operation == "upgrade")
+            assert ("revoked_refresh_tokens" in tables) == (operation == "upgrade")
             if operation == "upgrade":
                 indexes = {
                     row[1]: row[2]
