@@ -2,23 +2,31 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Афиша — Ticketon</title>
-<link rel="icon" href="data:,">
+<title>Афиша — Ticketon</title><link rel="icon" type="image/svg+xml" href="/event-assets/ticketon.svg">
+
 <link rel="stylesheet" href="/event-assets/events.css">
 <header><nav>
   <a class="brand" href="/events/"><i></i>ticketon</a>
   <a class="active" href="/events/">Афиша</a>
-  <a href="/wallet/">Мои билеты</a>
+  <a href="/wallet/">Мои билеты</a><span class="help-nav"><a href="/event-assets/about.html#about">О нас</a><a href="/event-assets/about.html#guide">Как пользоваться</a></span>
   <a id="account" href="/login/?next=%2Fevents%2F">Войти</a>
 </nav></header>
 <main>
   <section id="list" hidden>
-    <div class="eyebrow"><span>TICKETON</span> / Афиша</div>
-    <h1>Куда пойдём?</h1>
+    <div class="headline">
+      <div><div class="eyebrow"><span>TICKETON</span> / Афиша</div>
+      <h1>Куда пойдём?</h1></div>
+      <div class="passes" aria-hidden="true">
+        <div class="deck">
+          <div class="pass back-pass"><b>ticketon</b><i></i><em>ADMIT ONE</em></div>
+          <div class="pass front-pass"><b>ticketon</b><i></i><em>АФИША</em><span>TK / 01</span></div>
+        </div>
+      </div>
+    </div>
     <div id="categories" class="chips" role="group" aria-label="Категория"></div>
     <div class="filters">
-      <label>Город<select id="city"><option value="">Все города</option></select></label>
-      <label>Дата<input id="date" type="date"></label>
+      <label class="picker location">Город<span><select id="city"><option value="">Все города</option></select></span></label>
+      <label class="picker calendar">Дата<span><input id="date" type="date"></span></label>
       <button id="clear" hidden>Сбросить</button>
     </div>
     <div id="days" role="group" aria-label="Ближайшие дни"></div>

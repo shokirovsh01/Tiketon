@@ -44,12 +44,19 @@ async function api(path, method='GET',body,key){
   }
   return obj
 }
+function finishOrder(id){
+  // The wallet verifies that this ticket is present and confirmed before showing success.
+  sessionStorage.setItem(demo?'demo.issued':'issued',String(id))
+  location.href=page
+}
 function poster(el,event){
   drawSculpture(el.querySelector('canvas'),event.id||0)
-  el.querySelector('strong').textContent=event.title.split(' ')[0].toUpperCase().slice(0,7)
+  const word=event.title.split(' ')[0].toUpperCase()
   const tag={'rail-24':'ПОЕЗД','flight-36':'АВИА','private-8':'JET'}[event.seat_layout]||'LIVE'
   el.querySelector('small').textContent=tag+'  /  '+event.city
-  if(tag!=='LIVE')el.querySelector('strong').textContent=tag
+  const name=tag!=='LIVE'?tag:word.length<=9?word:({concert:'КОНЦЕРТ',theatre:'ТЕАТР',exhibition:'ВЫСТАВКА'})[event.category]||'LIVE'
+  el.querySelector('strong').textContent=name
+  el.querySelector('strong').style.fontSize='min(78px,'+(105/name.length)+'cqw)'
   if(matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matches){
     el.onpointermove=e=>{el.style.transform='rotateY('+((e.clientX/innerWidth-.5)*7)+'deg)'}
     el.onpointerleave=()=>el.style.transform=''
@@ -112,23 +119,31 @@ async function card(ticket,version){
       }else{
         const storageKey='order.'+id
         show(event.title,date+' · 1 билет · '+cost,'Купить за '+cost,async()=>{
-          if(demo)save([{id:Date.now(),event_id:id,status:'confirmed',price:event.price},...read()])
+          let issued
+          if(demo){
+            issued=Date.now()
+            save([{id:issued,event_id:id,status:'confirmed',price:event.price},...read()])
+          }
           else{
             const key=sessionStorage[storageKey] ||= crypto.randomUUID()
-            await api('/tickets','POST',{event_id:id},key)
+            issued=(await api('/tickets','POST',{event_id:id},key)).id
             sessionStorage.removeItem(storageKey)
           }
-          location.href=page
+          finishOrder(issued)
         })
       }
     }catch(e){notice.textContent=e.message}
   }
-  if(ticket)return el
+  if(ticket){
+    el.dataset.ticket=String(ticket.id)
+    return el
+  }
   cards.append(el)
 }
 async function render(){
   const version=++revision
   cards.replaceChildren()
+  notice.classList.remove('success')
   notice.textContent='Загрузка…'
   try{
     if(eventId){
@@ -140,11 +155,21 @@ async function render(){
     }
     const list=demo?read():await api('/tickets')
     if(version!==revision)return
+    const marker=demo?'demo.issued':'issued'
+    const issued=sessionStorage.getItem(marker)
     const filtered=list.filter(t=>t.status===(cancelled?'cancelled':'confirmed'))
     notice.textContent=filtered.length?'':cancelled?'Отменённых билетов нет.':'Пока нет билетов. Выберите событие в афише.'
     for(let i=0;i<filtered.length&&version===revision;i+=4){
       const batch=await Promise.all(filtered.slice(i,i+4).map(t=>card(t,version)))
-      if(version===revision)cards.append(...batch.filter(Boolean))
+      if(version!==revision)return
+      cards.append(...batch.filter(Boolean))
+      if(!cancelled&&issued&&batch.some(el=>el?.dataset.ticket===issued)){
+        sessionStorage.removeItem(marker)
+        const fresh=batch.find(el=>el.dataset.ticket===issued)
+        fresh.classList.add('issued')
+        notice.textContent='Билет №'+issued+' оформлен'
+        notice.classList.add('success')
+      }
     }
   }catch(e){notice.textContent=e.message}
 }

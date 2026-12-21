@@ -24,29 +24,20 @@ const when = (event,options) => new Date(event.date_time).toLocaleString('ru-RU'
 const past = event => new Date(event.date_time) < new Date()
 const kind = event => CATEGORIES[event.category]||event.category
 
-// Волны на постере: рисунок и оттенок постоянны для каждого мероприятия.
-function drawPoster(canvas,id){
-  const c = canvas.getContext('2d'), {width:w,height:h} = canvas
-  const hue = 222+id*37%58, phase = id*1.7
-  const back = c.createLinearGradient(0,0,w,h)
-  back.addColorStop(0,`hsl(${hue} 92% 60%)`)
-  back.addColorStop(1,`hsl(${hue+16} 85% 34%)`)
-  c.fillStyle = back
-  c.fillRect(0,0,w,h)
-  c.lineWidth = w/210
-  for(let i=0;i<30;i++){
-    c.beginPath()
-    for(let x=0;x<=w;x+=8){
-      const t = x/w
-      const y = h*(.3+i*.021)+Math.sin(t*5+phase+i*.09)*h*.17*Math.sin(t*3+i*.05)+Math.cos(t*9+phase)*h*.03
-      x ? c.lineTo(x,y) : c.moveTo(x,y)
-    }
-    c.strokeStyle = `hsl(${hue+i*2} 100% ${68+i*.7}% / ${.1+i*.014})`
-    c.stroke()
-  }
-}
 function fillPoster(root,event){
-  drawPoster(root.querySelector('canvas'),event.id)
+  const canvas=root.querySelector('canvas')
+  if(root.classList?.contains('card')){
+    canvas.classList.add('pending')
+    const observer=new IntersectionObserver(entries=>{
+      if(!canvas.isConnected){observer.disconnect();return}
+      if(!entries[0].isIntersecting)return
+      observer.disconnect()
+      ribbon(canvas,event)
+      canvas.classList.remove('pending')
+    },{rootMargin:'120px'})
+    observer.observe(canvas)
+    canvas.stopObserving=()=>observer.disconnect()
+  }else ribbon(canvas,event)
   const word = event.title.split(' ').find(part=>part.length>3)||event.title
   const label = LAYOUT_TAGS[event.seat_layout]||word.toUpperCase().slice(0,16)
   const strong = root.querySelector('.poster strong')
@@ -64,8 +55,9 @@ function tilt(el){
   }
   el.onpointerleave = ()=>el.style.transform = ''
 }
-function card(event){
+function card(event,index){
   const el = $('#card').content.firstElementChild.cloneNode(true)
+  el.style.setProperty('--delay',Math.min(index,5)*48+'ms')
   fillPoster(el,event)
   el.href = '/events/?id='+event.id
   el.querySelector('.date').textContent = when(event,{day:'numeric',month:'long',weekday:'short',hour:'2-digit',minute:'2-digit'})
@@ -101,12 +93,19 @@ function syncFilters(){
 }
 function setFilter(changes){
   Object.assign(filters,changes)
+  if('category' in changes){
+    updatePass()
+    if(motionAllowed.matches)deck.animate([
+      {transform:'rotateY(-15deg)'},{transform:'rotateY(72deg) rotateZ(7deg)'},{transform:'rotateY(-15deg)'}
+    ],{duration:510,easing:'cubic-bezier(.2,.65,.3,1)'})
+  }
   syncFilters()
   load(true)
 }
 async function load(reset){
   const version = ++revision
   if(reset){
+    document.querySelectorAll('#cards canvas').forEach(c=>c.stopObserving?.())
     page = 0
     $('#cards').replaceChildren(...Array.from({length:3},()=>{
       const el = document.createElement('div')
@@ -141,7 +140,7 @@ async function loadCities(){
     const venues = await api('/venues?size=100')
     const cities = new Set(venues.items.map(venue=>venue.city))
     if(filters.city)cities.add(filters.city)
-    $('#city').append(...[...cities].sort().map(city=>new Option(city,city)))
+    $('#city').append(...[...cities].sort().map(city=>new Option(({Dushanbe:'Душанбе',Khujand:'Худжанд'})[city]||city,city)))
     $('#city').value = filters.city
   }catch{ /* Без списка городов остальные фильтры работают. */ }
 }
@@ -220,3 +219,96 @@ if(sessionStorage.access_token){
 // После возврата кнопкой «Назад» остаток и вход могли измениться.
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 params.has('id') ? showEvent(params.get('id')) : showList()
+
+if(sessionStorage.access_token){
+  fetch('/users/me',{headers:{Authorization:'Bearer '+sessionStorage.access_token}})
+    .then(r=>r.ok?r.json():null).then(user=>{
+      if(user?.role!=='admin')return
+      const link=document.createElement('a')
+      link.href='/wallet/admin/'
+      link.textContent='Статистика'
+      $('nav').append(link)
+    }).catch(()=>{})
+}
+
+const motionAllowed=matchMedia('(prefers-reduced-motion:no-preference)')
+const deck=$('.deck')
+function updatePass(){
+  const name=CATEGORIES[filters.category]||'Афиша'
+  const face=deck.querySelector('.front-pass')
+  const number=Object.keys(CATEGORIES).indexOf(filters.category)+2
+  face.querySelector('em').textContent=name
+  face.querySelector('span').textContent='TK / 0'+number
+  face.style.filter='hue-rotate('+((number-1)*27)+'deg)'
+}
+if(!params.has('id')){
+  updatePass()
+  document.addEventListener('pointermove',e=>{
+    if(!motionAllowed.matches||e.pointerType!=='mouse'||scrollY>320)return
+    deck.style.setProperty('--rx',13+(e.clientY/innerHeight-.5)*19+'deg')
+    deck.style.setProperty('--ry',-15+(e.clientX/innerWidth-.5)*29+'deg')
+  })
+}
+// A family of folded rings, projected from 3D and sorted back to front.
+function ribbon(canvas,event){
+  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height
+  const {sin,cos,PI}=Math
+  const kindIndex=['concert','theatre','exhibition','flight','train'].indexOf(event.category)
+  const hue=([244,321,195,214,168][kindIndex]??232)+event.id%4*6
+  const folds=2+event.id%4
+  const base=ctx.createRadialGradient(w*.73,h*.28,0,w*.64,h*.38,w*.83)
+  base.addColorStop(0,'hsl('+hue+' 84% 58%)')
+  base.addColorStop(.69,'hsl('+(hue+16)+' 80% 31%)')
+  base.addColorStop(1,'hsl('+(hue+24)+' 85% 16%)')
+  const shadow=ctx.createLinearGradient(0,0,w*.74,h*.21)
+  shadow.addColorStop(0,'#070d3499')
+  shadow.addColorStop(1,'#070d3400')
+  function paint(t){
+    ctx.fillStyle=base
+    ctx.fillRect(0,0,w,h)
+    const tilt=.5+sin(t+event.id)*.26
+    const lines=[]
+    for(let i=0;i<320;i++){
+      const a=i*PI/160,twist=a*folds/2+t+event.id
+      const point=d=>{
+        const r=1+d*cos(twist)+.11*cos(3*a+t)
+        const x=r*cos(a),y=r*sin(a),z=d*sin(twist)+.24*sin(3*a+t)
+        const depth=y*sin(tilt)+z*cos(tilt)
+        const scale=h*.43/(1-depth*.23)
+        return [w*.72+scale*(x+.3*y),h*.48+scale*(y*cos(tilt)-z*sin(tilt)-.35*x),depth]
+      }
+      const p=point(-.39),q=point(.39)
+      lines.push({p,q,z:(p[2]+q[2])/2,a})
+    }
+    lines.sort((a,b)=>a.z-b.z)
+    for(const {p,q,a,z} of lines){
+      const light=.5+.5*sin(a*folds+t*2)
+      ctx.lineWidth=w/235
+      ctx.strokeStyle='hsl('+(hue-53+light*100)+' 99% '+(53+light*27+z*12)+'%)'
+      ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke()
+    }
+    ctx.fillStyle=shadow
+    ctx.fillRect(0,0,w,h)
+  }
+  paint(0)
+  let frame,last=0,phase=0
+  function tick(now){
+    if(!canvas.isConnected||!motionAllowed.matches)return
+    if(now-last>=40){
+      phase+=Math.min(64,now-last)*.0008
+      paint(phase)
+      last=now
+    }
+    frame=requestAnimationFrame(tick)
+  }
+  const poster=canvas.closest('.poster')
+  const play=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(tick)}
+  const stop=()=>cancelAnimationFrame(frame)
+  if(poster.closest('.card')){
+    poster.onpointerenter=e=>{if(e.pointerType==='mouse')play()}
+    poster.onpointerleave=stop
+  }else{
+    const observer=new IntersectionObserver(entries=>entries[0].isIntersecting?play():stop())
+    observer.observe(poster)
+  }
+}

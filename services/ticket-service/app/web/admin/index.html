@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Статистика — Ticketon</title><link rel="icon" type="image/svg+xml" href="../ticketon.svg">
+<link rel="stylesheet" href="admin.css">
+<header><nav><a class="logo" href="/events/"><i></i>ticketon</a><a href="/events/">Афиша</a><a href="/wallet/">Мои билеты</a><span class="help-nav"><a href="/event-assets/about.html#about">О нас</a><a href="/event-assets/about.html#guide">Как пользоваться</a></span><a href="/profile/">Профиль</a></nav></header>
+<main>
+<div class="top"><div><small>ПАНЕЛЬ АДМИНИСТРАТОРА</small><h1>Статистика</h1></div>
+<div class="actions" hidden>
+<div class="period-picker">
+  <button id="period" value="all" aria-label="Дата покупки, всё время" aria-haspopup="menu" aria-controls="period-menu" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7 3v4m10-4v4M3 10h18M8 15h2"/></svg>
+    <span>Всё время</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
+  <div id="period-menu" role="menu" aria-label="Дата покупки" hidden>
+    <button role="menuitemradio" tabindex="-1" aria-checked="true" value="all">Всё время</button>
+    <button role="menuitemradio" tabindex="-1" aria-checked="false" value="30">За 30 дней</button>
+    <button role="menuitemradio" tabindex="-1" aria-checked="false" value="7">За 7 дней</button>
+  </div>
+</div>
+<button id="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5m0-11v6h-6"/></svg>Обновить</button></div></div>
+<p id="status" role="status">Проверяем доступ…</p>
+<a id="login" hidden href="/login/?next=%2Fwallet%2Fadmin%2F">Войти в другой аккаунт →</a>
+<section hidden id="report">
+<div class="metrics"><article>Активные билеты<strong id="sold"></strong></article><article>Отменено<strong id="cancel"></strong></article><article>Доля отмен<strong id="ratio"></strong></article><article>Выручка по билетам<strong id="money"></strong></article></div>
+<div class="charts">
+<article><h2>Билеты по событиям</h2><p>Пять лидеров по числу заказов</p><div class="plot" id="bars"></div><div id="labels"></div></article>
+<article><h2>Статусы билетов</h2><p id="count"></p><div class="plot" id="ring"></div><div class="key"><span>Активные</span><span>Отменённые</span></div></article>
+</div>
+<article><h2>Все события с заказами</h2><div class="scroll"><table><thead><tr><th>Событие</th><th>Активные</th><th>Отменено</th><th>Выручка</th></tr></thead><tbody></tbody></table></div></article>
+<p>Период отсчитывается от даты покупки. Выручка — стоимость активных билетов без отмен. Оплата в проекте учебная. Для старых билетов без указанной валюты сумма не учитывается.</p>
+</section>
+</main>
+<script src="../vendor/three.min.js"></script><script src="admin.js"></script>
+</html>

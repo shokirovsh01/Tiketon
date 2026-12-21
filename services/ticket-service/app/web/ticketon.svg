@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Ticketon</title>
+  <g transform="rotate(-14 32 32)">
+    <path fill="#304ffe" d="M10 10h44a6 6 0 0 1 6 6v10a6 6 0 0 0 0 12v10a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6V38a6 6 0 0 0 0-12V16a6 6 0 0 1 6-6Z"/>
+    <path fill="#fff" d="M14 19h27v8h-9v19h-9V27h-9Z"/>
+    <path stroke="#d6ff68" stroke-width="5" stroke-linecap="round" d="M49 20v7m0 10v7"/>
+  </g>
+</svg>

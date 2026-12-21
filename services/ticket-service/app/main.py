@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Literal
@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException as HTTPError
@@ -234,6 +234,17 @@ async def purchase(
         price = Decimal(str(event["price"]))
         if (
             user["id"] != uid
+            or (
+                "currency" in event
+                and (
+                    not isinstance(event["currency"], str)
+                    or len(event["currency"]) != 3
+                )
+            )
+            or (
+                "title" in event
+                and (not isinstance(event["title"], str) or len(event["title"]) > 300)
+            )
             or not isinstance(user["email"], str)
             or event["id"] != eid
             or not price.is_finite()
@@ -262,6 +273,8 @@ async def purchase(
         user_id=uid,
         event_id=eid,
         price=price.quantize(Decimal(".01")),
+        currency=event.get("currency"),
+        event_title=event.get("title"),
         idempotency_key=key,
     )
     db.add(ticket)
@@ -325,3 +338,48 @@ async def cancel(
     if ticket.status == "confirmed":
         await change_inventory(db, http, auth[1], ticket, 1)
     return ticket
+
+
+@app.get("/tickets/admin/stats")
+async def statistics(
+    days: Literal["7", "30", "all"] = "all",
+    auth=Depends(identity),
+    http: httpx.AsyncClient = Depends(client),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await request(http, "GET", f"{settings.user_service_url}/users/me", auth[1])
+    if user.get("id") != auth[0] or user.get("role") != "admin":
+        raise HTTPException(403, "FORBIDDEN")
+    query = select(
+        Ticket.event_id,
+        func.max(Ticket.event_title),
+        Ticket.currency,
+        Ticket.status,
+        func.count(Ticket.id),
+        func.sum(Ticket.price),
+    ).where(Ticket.status.in_(["confirmed", "cancelled"]))
+    if days != "all":
+        query = query.where(
+            Ticket.created_at >= datetime.now(timezone.utc) - timedelta(days=int(days))
+        )
+    rows = await db.execute(
+        query.group_by(Ticket.event_id, Ticket.currency, Ticket.status).order_by(
+            Ticket.event_id
+        )
+    )
+    return JSONResponse(
+        {
+            "rows": [
+                dict(
+                    event_id=eid,
+                    title=title,
+                    currency=currency,
+                    status=status,
+                    count=count,
+                    amount=str(amount),
+                )
+                for eid, title, currency, status, count, amount in rows
+            ]
+        },
+        headers={"Cache-Control": "private, no-store"},
+    )
