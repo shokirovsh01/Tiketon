@@ -425,7 +425,9 @@ async def test_concurrent_duplicate_registration_postgres(client):
 @pytest.mark.anyio
 async def test_refresh_rotation_and_blacklist(client, session_factory):
     from hashlib import sha256
+
     from sqlalchemy import select
+
     from app.models import RevokedRefreshToken
 
     user = (await client.post(
