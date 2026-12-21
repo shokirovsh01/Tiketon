@@ -19,6 +19,7 @@ from app.schemas import (
     VenuePage,
 )
 from app.services import events, venues
+from app.services.advisor import Advice, AdviceRequest, recommend
 from app.services.cache import SearchCache, get_cache
 from app.services.routes import Departure, publish
 
@@ -55,6 +56,16 @@ async def read_event(id: PathId, db: DB):
 
 
 @router.post(
+    "/events/assistant",
+    response_model=Advice,
+    response_model_exclude_none=True,
+    tags=["events"],
+)
+async def assistant(body: AdviceRequest, db: DB):
+    return await recommend(db, body)
+
+
+@router.post(
     "/events/routes", status_code=201, response_model=EventOut, tags=["events"]
 )
 async def publish_departure(body: Departure, db: DB, cache: Cache, admin: Admin):
@@ -88,9 +99,7 @@ async def update_event(id: PathId, body: EventIn, db: DB, cache: Cache, admin: A
     return event
 
 
-@router.delete(
-    "/events/{id}", status_code=204, tags=["events"]
-)
+@router.delete("/events/{id}", status_code=204, tags=["events"])
 async def delete_event(id: PathId, db: DB, cache: Cache, admin: Admin):
     await events.delete_event(db, id, actor=admin["sub"])
     await cache.invalidate()
@@ -143,9 +152,7 @@ async def create_venue(body: VenueIn, db: DB, admin: Admin):
     return await venues.create_venue(db, body, actor=admin["sub"])
 
 
-@router.put(
-    "/venues/{id}", response_model=VenueOut, tags=["venues"]
-)
+@router.put("/venues/{id}", response_model=VenueOut, tags=["venues"])
 async def update_venue(id: PathId, body: VenueIn, db: DB, cache: Cache, admin: Admin):
     venue = await venues.update_venue(db, id, body, actor=admin["sub"])
     # Название и город площадки входят в результаты поиска.
@@ -153,9 +160,7 @@ async def update_venue(id: PathId, body: VenueIn, db: DB, cache: Cache, admin: A
     return venue
 
 
-@router.delete(
-    "/venues/{id}", status_code=204, tags=["venues"]
-)
+@router.delete("/venues/{id}", status_code=204, tags=["venues"])
 async def delete_venue(id: PathId, db: DB, admin: Admin):
     await venues.delete_venue(db, id, actor=admin["sub"])
     return Response(status_code=204)
@@ -169,5 +174,11 @@ async def health(db: DB):
 
 @router.get("/events/admin/history", tags=["admin"])
 async def history(db: DB, _: Admin, before: int = Query(MAX_INT, ge=1, le=MAX_INT)):
-    return (await db.scalars(select(AdminAction).where(AdminAction.id < before)
-                             .order_by(AdminAction.id.desc()).limit(50))).all()
+    return (
+        await db.scalars(
+            select(AdminAction)
+            .where(AdminAction.id < before)
+            .order_by(AdminAction.id.desc())
+            .limit(50)
+        )
+    ).all()

@@ -71,7 +71,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   menu.id='tn-menu'
   const about=link('info',t('О нас','Дар бораи мо','About'),'/event-assets/about.html#about')
   const guide=link('help',t('Как пользоваться','Роҳнамо','Guide'),'/event-assets/about.html#guide')
-  menu.append(about,guide)
+  menu.append(link('world','Ticketon AI','/events/#assistant'),about,guide)
   const user=node('div','tn-user')
   const member=btn('',null,'tn-person')
   const panel=node('div','tn-pop')

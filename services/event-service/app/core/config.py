@@ -7,6 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    ticketon_rank_url: str = "http://127.0.0.1:19481/rank"
+    ticketon_ai_url: str = "http://127.0.0.1:19480/v1/chat/completions"
     database_url: str
     jwt_secret_key: str = Field(min_length=32)
     # Пусто: PATCH остатка доступен с любым действующим access-токеном.

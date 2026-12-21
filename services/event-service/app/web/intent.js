@@ -5,7 +5,7 @@ function createTicketSearch(places) {
     flight:'авиабилет самолет самолеты самолетом перелет улететь полететь самолете слетать рейс лететь авиа полет частный джет | flight flights plane fly airline jet | парвоз ҳавопаймо ҳавопаймоҳо тайёра ҳавоӣ парвозҳо',
     train:'железная дорога жд поезд поездом поезде вагон электричка | train rail railway | қатора роҳи оҳан',
     bus:'автобус автобусом автобусе маршрутка автовокзал | bus coach | автобус автобуси',
-    cinema:'фильм кинотеатр кино кинотеатре кинозал сеанс фильмы посмотреть фильм | movie cinema film | синамо филм кинотеатр',
+    cinema:'фильм кинотеатр кино кинотеатре кинозал сеанс фильмы | movie cinema film | синамо филм кинотеатр',
     park:'парк карусель колесо аттракционы горки развлечений парк аттракционов | park ferris rides amusement | боғ чархи фалак аттраксионҳо',
     ocean:'океанариум аквариум рыбы акулы медузы океан подводный мир рыбок | aquarium fishes fish sharks ocean | уқёнусхона аквариум моҳӣ наҳангҳо',
     concert:'музыка концерт концертный джаз послушать музыку концерты фестиваль симфония шашмаком | concert live music jazz | консерт мусиқӣ ҷаз',
@@ -55,6 +55,7 @@ function createTicketSearch(places) {
   function query(raw,now=Date.now()){
     const text=normalize(raw).replace(/(\d)\s(?=\d{3}(?:\D|$))/g,'$1')
     const kinds=classify(text)
+    if(/поездк/.test(text)&&!/поезд(?:ом|а|е|у)?(?:\s|$)/.test(text))kinds.delete('train')
     if(/бизнес.?джет|частн|private|хусусӣ/.test(text))kinds.add('flight')
     const cities=places.filter(p=>p.pattern.test(text)).sort((a,b)=>text.search(a.pattern)-text.search(b.pattern))
     const amount=text.match(/(\d+(?:[,.]\d+)?)\s*(?:сомони|сомон|сом\b|tjs|смн|сум|тҷс)/i)||
@@ -89,8 +90,7 @@ function createTicketSearch(places) {
       cheap:/дешев|недорог|cheap|арзон/.test(text),
       evening:/вечер|evening|бегоҳ/.test(text)}
   }
-  function find(raw,catalog,now=Date.now()){
-    const q=query(raw,now)
+  function find(raw,catalog,now=Date.now(),q=query(raw,now)){
     const matches=[],others=[]
     for(const e of catalog){
       const time=Date.parse(e.date_time)

@@ -11,6 +11,7 @@
 
 <link rel="stylesheet" href="/event-assets/events.css">
 <link rel="stylesheet" href="/event-assets/discover.css">
+<link rel="stylesheet" href="/event-assets/chat.css">
 <header><nav>
   <a class="brand" href="/events/"><i></i>ticketon</a>
   <a class="active" href="/events/">Афиша</a>
@@ -32,9 +33,9 @@
     <section id="discover" hidden>
       <div class="toolstrip">
         <form id="ask">
-          <label for="question"><span aria-hidden="true">✦</span> Ticketon AI</label>
-          <input id="question" maxlength="260" required autocomplete="off">
-          <button type="submit" id="find">↗</button>
+          <button type="button" id="ai-open"><span aria-hidden="true">✦</span> Ticketon AI</button>
+          <input id="question" maxlength="300" autocomplete="off">
+          <button type="submit" id="find"><span>Чат</span><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
         </form>
         <button id="map-open" aria-expanded="false"></button>
         <button id="favorites-open" aria-expanded="false"></button>
@@ -75,7 +76,26 @@
     </div>
   </article>
 </template>
+<dialog id="advisor" aria-labelledby="ai-name">
+  <div class="ai-head">
+    <span class="ai-orb" aria-hidden="true">✦</span>
+    <div><b id="ai-name">Ticketon AI</b><span id="ai-state"></span></div>
+    <button id="ai-reset"><svg viewBox="0 0 24 24"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M10 14l1-4 8-8 3 3-8 8z"/></svg></button>
+    <button id="ai-close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+  </div>
+  <div id="ai-log" role="log" aria-live="polite"></div>
+  <div class="ai-bottom">
+    <div id="ai-choices"></div>
+    <form id="ai-compose">
+      <textarea id="ai-prompt" maxlength="300" rows="1"></textarea>
+      <button id="ai-submit"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+    </form>
+    <small id="ai-privacy"></small>
+  </div>
+</dialog>
 <script src="/event-assets/intent.js"></script>
+<script src="/event-assets/conversation.js"></script>
+<script src="/event-assets/chat.js"></script>
 <script src="/event-assets/discover.js"></script>
 <script src="/event-assets/events.js"></script>
 </html>

@@ -1,6 +1,5 @@
 if(window.TK)window.discover=(()=>{
   const {t,node,btn,catalog,request,places,city,destination}=TK
-  const engine=createTicketSearch(places)
   const get=id=>document.getElementById(id)
   let open='',seq=0,ids=new Set()
   const heartButtons=new Map()
@@ -18,10 +17,7 @@ if(window.TK)window.discover=(()=>{
   const prompt=t('Куда поехать или сходить?','Ба куҷо равем?','Where would you like to go?')
   const finder=get('question')
   const result=get('recommend')
-  const examples=t(['Слетать из Душанбе до 2 500 сомони на выходные','Кино на двоих до 150 сомони','Куда сходить с детьми?'],
-    ['Парвоз аз Душанбе то 2500 сомонӣ','Синамо барои ду нафар','Бо кӯдак ба куҷо равем?'],
-    ['Flights from Dushanbe this weekend under 2500 TJS','Cinema for two under 150 TJS','Fun with kids'])
-  const labels={map:tab,favorites:fav,search:title}
+  const labels={map:tab,favorites:fav}
   function updateHearts(){
     get('favorites-open').textContent='♡  '+fav+(ids.size?' · '+ids.size:'')
     for(const [button,event] of heartButtons){
@@ -124,54 +120,21 @@ if(window.TK)window.discover=(()=>{
       cards(result,others)
     }
   }
-  function answer(events){
-    const raw=finder.value.trim()
-    if(!raw){
-      result.append(node('p','',t('Укажите город, интересы, даты или бюджет. Запрос обрабатывается на устройстве.',
-        'Шаҳр, шавқ, сана ё буҷаро нависед. Дархост дар дастгоҳи шумо коркард мешавад.',
-        'Tell us your city, interests, dates or budget. Your query stays on your device.')))
-      return
-    }
-    const {q,matches,others}=engine.find(raw,events)
-    const chips=node('div','parsed')
-    const tags=[...q.kinds].map(k=>CATEGORIES[k]||k)
-    tags.push(...q.cities.map(c=>c.name))
-    if(q.last)tags.push(q.first+(q.last!==q.first?' — '+q.last:''))
-    if(q.budget!==null)tags.push('≤ '+q.budget+' TJS')
-    if(q.party>1)tags.push('× '+q.party)
-    if(q.kids)tags.push(t('С детьми','Бо кӯдакон','Family'))
-    for(const s of tags)chips.append(node('span','',s))
-    result.append(chips)
-    if(!matches.length){
-      const empty=others.length?t('На эти даты совпадений нет. Есть варианты в другие дни.',
-        'Барои ин рӯзҳо натиҷа нест. Дар рӯзҳои дигар вариантҳо ҳастанд.',
-        'No matches on those dates. Here are other dates that fit your request.'):
-        t('Подходящих билетов нет. Измените город, количество мест или бюджет.',
-          'Чиптаи мувофиқ нест. Шаҳр, миқдор ё буҷаро иваз кунед.','No matching tickets. Try a different city, group size or budget.')
-      result.append(node('p','',empty))
-    }else if(!tags.length){
-      result.append(node('p','',t('Ближайшие события со свободными местами','Рӯйдодҳои наздик бо ҷойҳои холӣ','Upcoming events with available tickets')))
-    }
-    cards(result,matches.length?matches:others,q.party)
-  }
   async function show(mode){
     const rev=++seq
     open=mode
     const pane=get('discovery')
     pane.hidden=!mode
     for(const id of ['map','favorites'])get(id+'-open').setAttribute('aria-expanded',String(mode===id))
-    get('suggestions').hidden=mode!=='search'
     if(!mode){result.replaceChildren();return}
     pane.querySelector('h2').textContent=labels[mode]
     result.textContent=t('Загрузка…','Боргирӣ…','Loading…')
-    if(mode==='search'&&!finder.value.trim()){result.replaceChildren();answer([]);return}
     try{
       const events=await catalog(mode==='favorites'?'':today)
       await ready
       if(seq!==rev)return
       result.replaceChildren()
       if(mode==='map')drawMap(events.filter(e=>new Date(e.date_time)>new Date()))
-      else if(mode==='search')answer(events)
       else{
         const saved=events.filter(e=>ids.has(e.id))
         if(guest)result.append(node('p','',t('До входа избранное хранится в этой вкладке.','Пеш аз ворид шудан рӯйхат дар ҳамин равзана мемонад.','Guest favorites are stored in this tab.')))
@@ -186,10 +149,15 @@ if(window.TK)window.discover=(()=>{
   get('close-panel').onclick=()=>show('')
   get('find').setAttribute('aria-label',title)
   finder.placeholder=prompt;finder.setAttribute('aria-label',prompt)
-  for(const example of examples)get('suggestions').append(btn(example,()=>{finder.value=example;show('search')}))
   for(const key of ['map','favorites'])get(key+'-open').onclick=()=>show(open===key?'':key)
-  finder.onfocus=()=>{if(!open)show('search')}
-  get('ask').onsubmit=e=>{e.preventDefault();show('search')}
+  const chat=createAdvisor({heart})
+  get('find').querySelector('span').textContent=t('Чат','Суҳбат','Chat')
+  get('ask').onsubmit=e=>{
+    e.preventDefault()
+    const text=finder.value.trim()
+    finder.value=''
+    chat.open(text)
+  }
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open)show('')})
   if(location.hash==='#favorites')setTimeout(()=>show('favorites'))
   if(location.hash==='#map')setTimeout(()=>show('map'))

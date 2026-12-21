@@ -39,3 +39,15 @@ test('Exact dates use the Dushanbe calendar day',()=>{
  assert.equal(pick('Кино завтра').matches.length,1)
  assert.equal(pick('4 билета в кино завтра').matches.length,0)
 })
+
+test('Keep seaside intent across budget changes and clear it on topic switch',()=>{
+  const chat=require('../app/web/conversation.js')(engine,[])
+  const travel=chat.update({},'Хочу поехать к морю',now)
+  const pair=chat.update(travel,'На двоих до 4000 сомони',now)
+  assert.equal(pair.party,2)
+  assert.equal(pair.budget,4000)
+  const bus={...flight,category:'bus',title:'Душанбе → Худжанд',id:2}
+  assert.deepEqual(chat.resolve(pair,'на двоих',[bus,{...flight,price:1850}],now).matches.map(e=>e.id),[1])
+  assert.equal(chat.update(pair,'Кино',now).sea,false)
+  assert.deepEqual(chat.update(travel,'без самолета',now).excluded,['flight'])
+})
