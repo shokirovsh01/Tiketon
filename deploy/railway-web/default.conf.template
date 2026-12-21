@@ -1,0 +1,38 @@
+limit_req_zone $binary_remote_addr zone=auth:10m rate=5r/s;
+limit_req_zone $binary_remote_addr zone=ai:10m rate=2r/s;
+server {
+    listen ${PORT};
+    absolute_redirect off;
+    resolver ${DNS_SERVER} valid=30s;
+    set $users http://user-service.railway.internal:8001;
+    set $events http://event-service.railway.internal:8002;
+    set $tickets http://ticket-service.railway.internal:8003;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Internal-Key "";
+    proxy_set_header X-Forwarded-Proto https;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy same-origin always;
+    client_max_body_size 64k;
+    limit_req_status 429;
+    location = / { return 302 /events/; }
+    location = /health { return 200 "ok"; }
+    location ~ ^/(login|register|refresh)$ {
+        limit_req zone=auth burst=15 nodelay;
+        proxy_pass $users;
+    }
+    location ~ ^/(login|register|profile|user-assets)(/|$) { proxy_pass $users; }
+    location ~ ^/users/(me(/(preferences|appearance|favorites))?|admin/(accounts(/[0-9]+)?|history))$ { proxy_pass $users; }
+    location ~ ^/users/[0-9]+$ {
+        limit_except PUT { deny all; }
+        proxy_pass $users;
+    }
+    location = /events/assistant {
+        limit_req zone=ai burst=6 nodelay;
+        proxy_pass $events;
+    }
+    location ~ ^/events/[0-9]+/tickets { return 404; }
+    location ~ ^/(events|venues|event-assets)(/|$) { proxy_pass $events; }
+    location ~ ^/(wallet|ui/event|tickets)(/|$) { proxy_pass $tickets; }
+    location / { return 404; }
+}

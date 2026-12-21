@@ -1,0 +1,3 @@
+#!/bin/sh
+DNS_SERVER=$(awk '/^nameserver / {if ($2 ~ /:/) print "["$2"]"; else print $2; exit}' /etc/resolv.conf)
+export DNS_SERVER
